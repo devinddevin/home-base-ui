@@ -29,9 +29,9 @@ const statusOf = async (id: string): Promise<string | undefined> => {
   return list.find((s: { id: string }) => s.id === id)?.status
 }
 
-/** Subscribe to /api/events; collect parsed `data:` payloads. */
+/** Subscribe to /api/events; collect parsed `data:` payloads (+ event name). */
 function subscribe() {
-  const events: { id?: string; status?: string }[] = []
+  const events: { event?: string; id?: string; status?: string }[] = []
   const ctrl = new AbortController()
   const ready = fetch(`${base}/api/sessions/events`, { signal: ctrl.signal }).then(res => {
     const reader = res.body!.getReader()
@@ -46,14 +46,16 @@ function subscribe() {
         while ((idx = buf.indexOf('\n\n')) !== -1) {
           const frame = buf.slice(0, idx)
           buf = buf.slice(idx + 2)
-          const data = frame.split('\n').find(l => l.startsWith('data: '))?.slice(6)
-          if (data) events.push(JSON.parse(data))
+          const lines = frame.split('\n')
+          const data = lines.find(l => l.startsWith('data: '))?.slice(6)
+          const event = lines.find(l => l.startsWith('event: '))?.slice(7)
+          if (data) events.push({ event, ...JSON.parse(data) })
         }
       }
     })()
     return res
   })
-  const waitForEvent = (pred: (e: { id?: string; status?: string }) => boolean, ms = 5000) =>
+  const waitForEvent = (pred: (e: { event?: string; id?: string; status?: string }) => boolean, ms = 5000) =>
     new Promise<void>((res, rej) => {
       const t0 = Date.now()
       const poll = () => {
@@ -114,6 +116,9 @@ describe('S-8: hook cwd matching is realpath-based', () => {
 
 describe('exited sessions are capped, not hoarded', () => {
   it('only the most recent exited sessions survive', async () => {
+    // S-5: eviction must announce itself so clients drop the tree entry
+    const sub = subscribe()
+    await sub.ready
     const ids: string[] = []
     for (let i = 0; i < 25; i++) ids.push(await spawnBash())
     await Promise.all(ids.map(id => new Promise<void>((resolve, reject) => {
@@ -135,6 +140,9 @@ describe('exited sessions are capped, not hoarded', () => {
     // the survivors are the most recent, and the oldest are gone
     expect(list.some((s: { id: string }) => s.id === ids[0])).toBe(false)
     expect(list.some((s: { id: string }) => s.id === ids.at(-1))).toBe(true)
+    // eviction was announced on the event stream — no ghost tree entries
+    await sub.waitForEvent(e => e.event === 'removed' && e.id === ids[0])
+    sub.close()
   }, 30000)
 })
 

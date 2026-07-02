@@ -4,7 +4,20 @@
       {
         "matcher": "Edit|Write",
         "hooks": [
-          { "type": "command", "command": "/home/devin/home-base/bin/guardrails-hook.mjs" }
+          {
+            "type": "command",
+            "command": "/home/devin/home-base/bin/guardrails-hook.mjs"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/devin/home-base/bin/cockpit-hook.sh"
+          }
         ]
       }
     ]
