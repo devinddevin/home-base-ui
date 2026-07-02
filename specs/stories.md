@@ -33,7 +33,7 @@
     chunked xterm write; memory at 10 sessions). Deferred to T-4 (review
     finding on T-3): exited sessions and their buffers are never freed —
     lifecycle policy belongs with the status-lifecycle story.
-- [ ] **T-4 — Status lifecycle, hook endpoint, scaffold hook wiring** (M)
+- [x] **T-4 — Status lifecycle, hook endpoint, scaffold hook wiring** (M) — PR #22
   - Covers: S-9, S-25
   - Verified by: hook curl flips a session to `waiting` on the live event stream;
     input flips it back; unknown-cwd POST → 204 + log, no state change.
