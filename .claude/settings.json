@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "/home/devin/home-base/bin/guardrails-hook.mjs" }
+        ]
+      }
+    ]
+  }
+}

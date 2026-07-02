@@ -1,0 +1,13 @@
+{
+  "stack": "node-ts",
+  "commands": {
+    "typecheck": "npx --no-install tsc --noEmit",
+    "lint": "npx --no-install eslint .",
+    "test": "npx --no-install vitest run",
+    "build": "npm run build --if-present"
+  },
+  "onEdit": ["typecheck"],
+  "ci": ["typecheck", "lint", "test", "build"],
+  "failMode": "warn",
+  "specCoverage": "warn"
+}

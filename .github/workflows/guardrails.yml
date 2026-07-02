@@ -1,0 +1,39 @@
+# Scaffolded from home-base. The unbypassable leg of the guardrails (ADR-0004):
+# runs the same guardrails.json commands the local hook uses, plus spec coverage.
+# Once the repo is on GitHub: Settings → Branches → require the "guardrails" check.
+name: guardrails
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Rust (if Rust project)
+        if: ${{ hashFiles('Cargo.toml') != '' }}
+        uses: dtolnay/rust-toolchain@stable
+      - name: Setup Python (if Python project)
+        if: ${{ hashFiles('pyproject.toml', 'requirements.txt') != '' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install deps (node)
+        if: ${{ hashFiles('package-lock.json') != '' }}
+        run: npm ci
+      - name: Install deps (node, no lockfile)
+        if: ${{ hashFiles('package.json') != '' && hashFiles('package-lock.json') == '' }}
+        run: npm install
+      - name: Install deps (python)
+        if: ${{ hashFiles('requirements.txt') != '' }}
+        run: pip install -r requirements.txt
+      - name: Guardrails (ci set)
+        run: node scripts/run-guardrails.mjs ci
+      - name: Spec coverage
+        run: node scripts/spec-coverage.mjs

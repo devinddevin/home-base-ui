@@ -1,0 +1,224 @@
+<h2>Which visual direction should the new Home Base take?</h2>
+<p class="subtitle">Three ground-up redesigns, all "mission control + single hub," each with a different visual language and information architecture. Judge the <em>feel</em> and the <em>organizing idea</em> — every direction can absorb features from the others.</p>
+
+<style>
+  .frame { border-radius: 12px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.35); margin: 14px 0 10px; border: 1px solid rgba(120,130,150,.25); font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
+  .frame * { box-sizing: border-box; }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .dirtag { display:inline-flex; align-items:center; gap:8px; font-size:13px; letter-spacing:.08em; text-transform:uppercase; opacity:.75; margin-top:26px; }
+
+  /* ---------- A · FLIGHT DECK ---------- */
+  .fd { background:#0a0d13; color:#c9d2e0; font-size:12px; }
+  .fd-top { display:flex; align-items:center; gap:14px; padding:10px 16px; background:#0d1119; border-bottom:1px solid #1a2130; }
+  .fd-brand { font-weight:700; color:#e8eefc; letter-spacing:.02em; }
+  .fd-brand em { color:#5aa9ff; font-style:normal; }
+  .fd-palette { flex:1; max-width:340px; background:#121828; border:1px solid #232c42; border-radius:7px; padding:5px 12px; color:#5d6a82; display:flex; justify-content:space-between; }
+  .fd-kbd { background:#1b2336; border-radius:4px; padding:0 6px; font-size:10px; color:#8fa2c4; }
+  .fd-live { margin-left:auto; display:flex; gap:14px; align-items:center; color:#7d8aa3; }
+  .fd-live b { color:#ffd166; font-weight:600; }
+  .fd-body { display:flex; min-height:340px; }
+  .fd-rail { width:172px; background:#0d1119; border-right:1px solid #1a2130; padding:10px 8px; }
+  .fd-rail .lbl { font-size:9px; letter-spacing:.12em; color:#4d5a72; text-transform:uppercase; padding:4px 8px; }
+  .fd-proj { padding:7px 8px; border-radius:7px; margin:2px 0; display:flex; flex-direction:column; gap:3px; }
+  .fd-proj.on { background:#141c2e; outline:1px solid #24304c; }
+  .fd-proj .nm { color:#dfe7f5; font-weight:600; display:flex; align-items:center; gap:6px; }
+  .fd-proj .st { display:flex; gap:5px; align-items:center; font-size:10px; color:#66738c; }
+  .dot { width:7px; height:7px; border-radius:50%; display:inline-block; }
+  .dot.run { background:#3ddc97; box-shadow:0 0 6px #3ddc9788; }
+  .dot.wait { background:#ffd166; box-shadow:0 0 6px #ffd16688; }
+  .dot.idle { background:#3a4burple; background:#39445c; }
+  .fd-main { flex:1; padding:14px 16px; display:flex; flex-direction:column; gap:12px; }
+  .fd-needs { background:linear-gradient(90deg,#2a2210,#181307); border:1px solid #4d3f14; border-radius:9px; padding:9px 13px; display:flex; align-items:center; gap:10px; }
+  .fd-needs .tag { background:#ffd166; color:#221a02; font-weight:700; font-size:9px; letter-spacing:.08em; border-radius:4px; padding:2px 6px; }
+  .fd-needs .msg { color:#e8d9a8; }
+  .fd-needs .act { margin-left:auto; background:#ffd166; color:#221a02; border-radius:6px; padding:4px 12px; font-weight:600; }
+  .fd-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .fd-card { background:#0f1421; border:1px solid #1d2639; border-radius:10px; padding:12px 14px; }
+  .fd-card .hd { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .fd-card .hd .nm { font-weight:700; color:#e8eefc; font-size:13px; }
+  .fd-card .hd .ph { margin-left:auto; font-size:9px; letter-spacing:.07em; color:#5aa9ff; background:#12203a; border:1px solid #1f3a66; padding:2px 8px; border-radius:20px; text-transform:uppercase; }
+  .fd-seg { display:flex; gap:3px; margin:8px 0 9px; }
+  .fd-seg i { flex:1; height:4px; border-radius:2px; background:#1c2536; }
+  .fd-seg i.done { background:#3ddc97; }
+  .fd-seg i.cur { background:#5aa9ff; box-shadow:0 0 6px #5aa9ff88; }
+  .fd-meta { display:flex; gap:12px; color:#66738c; font-size:10.5px; }
+  .fd-meta b { color:#9fb0cc; font-weight:600; }
+  .fd-dock { border-top:1px solid #1a2130; background:#0c1018; padding:7px 14px; display:flex; gap:8px; align-items:center; }
+  .fd-term { display:flex; gap:7px; align-items:center; background:#121828; border:1px solid #202a40; border-radius:7px; padding:4px 11px; color:#93a3c0; }
+  .fd-term.on { border-color:#2b3b60; color:#dbe5f7; }
+
+  /* ---------- B · PHASE JOURNEY ---------- */
+  .pj { background:#f6f4ef; color:#2b2a26; font-size:12px; }
+  .pj-top { display:flex; align-items:baseline; gap:16px; padding:18px 24px 6px; }
+  .pj-top .proj { font-size:21px; font-weight:800; letter-spacing:-.02em; color:#1d1c19; }
+  .pj-top .sw { color:#8a8577; font-size:11px; border-bottom:1px dashed #c8c2b2; }
+  .pj-top .right { margin-left:auto; display:flex; gap:8px; }
+  .pj-chip { background:#fff; border:1px solid #e2ddcf; border-radius:20px; padding:4px 12px; color:#6b6657; font-size:10.5px; }
+  .pj-pipe { display:flex; gap:10px; padding:14px 24px 20px; }
+  .pj-ph { flex:1; background:#fdfcf9; border:1px solid #e7e2d4; border-radius:12px; padding:11px 12px; position:relative; min-height:118px; }
+  .pj-ph.done { opacity:.62; }
+  .pj-ph.cur { border-color:#d97742; box-shadow:0 6px 18px rgba(217,119,66,.14); background:#fff; }
+  .pj-ph .t { font-weight:700; font-size:11.5px; display:flex; gap:6px; align-items:center; color:#3a382f; }
+  .pj-ph.cur .t { color:#c05621; }
+  .pj-ph .chk { color:#4a9d6b; }
+  .pj-art { margin-top:8px; display:flex; flex-direction:column; gap:5px; }
+  .pj-art span { background:#f2efe6; border-radius:6px; padding:3px 8px; font-size:10px; color:#5c5748; display:flex; justify-content:space-between; }
+  .pj-art span.ok { color:#3e7d56; background:#e9f3ec; }
+  .pj-ph .go { position:absolute; bottom:9px; left:12px; right:12px; background:#d97742; color:#fff; text-align:center; border-radius:7px; padding:5px 0; font-weight:700; font-size:11px; }
+  .pj-work { margin:0 24px 22px; background:#fff; border:1px solid #e7e2d4; border-radius:14px; padding:16px 18px; display:flex; gap:18px; }
+  .pj-stories { flex:1; }
+  .pj-stories .h { font-weight:700; margin-bottom:8px; color:#3a382f; }
+  .pj-story { display:flex; gap:9px; padding:6px 0; border-bottom:1px solid #f1ede1; color:#55503f; }
+  .pj-story .id { color:#b3ab94; font-size:10px; }
+  .pj-story.done { text-decoration:line-through; color:#b8b19c; }
+  .pj-termcard { width:44%; background:#1e1c18; border-radius:10px; color:#d9d2c0; padding:11px 13px; font-size:10.5px; }
+  .pj-termcard .bar { display:flex; gap:5px; margin-bottom:8px; align-items:center; color:#8d8672; }
+  .pj-termcard .bar i { width:8px; height:8px; border-radius:50%; background:#e8b04b; display:inline-block; }
+
+  /* ---------- C · COMMAND DECK ---------- */
+  .cd { background:#171a21; color:#c3cad6; font-size:12px; }
+  .cd-title { display:flex; align-items:center; padding:7px 12px; background:#11141a; gap:10px; border-bottom:1px solid #232834; }
+  .cd-title .dots { display:flex; gap:6px; }
+  .cd-title .dots i { width:10px; height:10px; border-radius:50%; display:inline-block; }
+  .cd-title .nm { flex:1; text-align:center; color:#7f8898; font-size:11px; }
+  .cd-body { display:flex; min-height:330px; }
+  .cd-act { width:44px; background:#11141a; border-right:1px solid #232834; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 0; font-size:15px; }
+  .cd-act span { width:32px; height:32px; display:flex; align-items:center; justify-content:center; border-radius:8px; opacity:.55; }
+  .cd-act span.on { background:#232a3a; opacity:1; outline:1px solid #33405c; }
+  .cd-act .badge { position:relative; }
+  .cd-act .badge::after { content:"2"; position:absolute; top:-2px; right:-3px; background:#e5484d; color:#fff; font-size:8px; border-radius:8px; padding:0 4px; font-weight:700; }
+  .cd-side { width:190px; background:#141822; border-right:1px solid #232834; padding:10px; }
+  .cd-side .lbl { font-size:9px; letter-spacing:.12em; color:#525d70; text-transform:uppercase; margin:4px 4px 7px; }
+  .cd-sess { padding:7px 9px; border-radius:8px; margin-bottom:4px; background:#181d29; border:1px solid #222939; }
+  .cd-sess .r1 { display:flex; gap:7px; align-items:center; color:#e2e8f4; font-weight:600; }
+  .cd-sess .r2 { color:#5f6b80; font-size:10px; margin-top:2px; }
+  .cd-stage { flex:1; display:flex; flex-direction:column; }
+  .cd-tabs { display:flex; background:#141822; border-bottom:1px solid #232834; }
+  .cd-tab { padding:8px 16px; border-right:1px solid #232834; color:#6c7789; display:flex; gap:7px; align-items:center; }
+  .cd-tab.on { background:#171a21; color:#e8edf7; box-shadow:inset 0 2px 0 #4f8cff; }
+  .cd-split { flex:1; display:flex; }
+  .cd-pane { flex:1.2; background:#0e1117; margin:10px 5px 10px 10px; border-radius:9px; border:1px solid #20263466; padding:10px 12px; color:#9db08d; font-size:10.5px; line-height:1.7; }
+  .cd-pane .p { color:#c9a86a; }
+  .cd-md { flex:1; background:#1a1e28; margin:10px 10px 10px 5px; border-radius:9px; border:1px solid #232a3a; padding:12px 14px; }
+  .cd-md h5 { color:#e8edf7; font-size:12px; margin:0 0 6px; }
+  .cd-md li { color:#8b96aa; font-size:10.5px; margin-left:14px; line-height:1.6; }
+  .cd-status { display:flex; gap:16px; padding:5px 14px; background:#10131a; border-top:1px solid #232834; color:#5d6879; font-size:10px; align-items:center; }
+  .cd-status .ok { color:#3ddc97; }
+
+  .pick { margin: 4px 0 8px; }
+</style>
+
+<!-- =============== A =============== -->
+<div class="section">
+  <div class="dirtag">Direction A · <b style="color:#5aa9ff">Flight Deck</b> — dense dark ops console (Linear / Vercel energy)</div>
+  <div class="frame fd">
+    <div class="fd-top">
+      <span class="fd-brand">⌂ HOME <em>BASE</em></span>
+      <div class="fd-palette"><span>Jump to anything…</span><span class="fd-kbd">Ctrl K</span></div>
+      <div class="fd-live"><span><b>1</b> needs you</span><span>2 running</span><span>guardrails <span style="color:#3ddc97">●</span></span></div>
+    </div>
+    <div class="fd-body">
+      <div class="fd-rail">
+        <div class="lbl">Projects</div>
+        <div class="fd-proj on"><span class="nm"><span class="dot wait"></span>home-base-ui</span><span class="st mono">execute · T-3 · main ●</span></div>
+        <div class="fd-proj"><span class="nm"><span class="dot run"></span>home-base</span><span class="st mono">verify · 2 issues</span></div>
+        <div class="fd-proj"><span class="nm"><span class="dot idle"></span>budget-app</span><span class="st mono">idea · 3d quiet</span></div>
+        <div class="fd-proj"><span class="nm"><span class="dot idle"></span>scraper</span><span class="st mono">done · v1.2</span></div>
+      </div>
+      <div class="fd-main">
+        <div class="fd-needs"><span class="tag">NEEDS YOU</span><span class="msg">claude · home-base-ui is waiting: <b class="mono">approve edit to server/pty.ts</b></span><span class="act">Jump in →</span></div>
+        <div class="fd-grid">
+          <div class="fd-card">
+            <div class="hd"><span class="nm">home-base-ui</span><span class="ph">Execute</span></div>
+            <div class="fd-seg"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="cur"></i><i></i><i></i></div>
+            <div class="fd-meta"><span>story <b>T-3 / 7</b></span><span>branch <b class="mono">feat/rail ●</b></span><span>CI <b style="color:#3ddc97">passing</b></span></div>
+          </div>
+          <div class="fd-card">
+            <div class="hd"><span class="nm">home-base</span><span class="ph" style="color:#3ddc97;border-color:#1f4d38;background:#0f2419">Verify</span></div>
+            <div class="fd-seg"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="cur"></i><i></i></div>
+            <div class="fd-meta"><span>review <b>2 findings</b></span><span>issues <b>#41 #43</b></span><span>judge <b style="color:#ffd166">queued</b></span></div>
+          </div>
+        </div>
+        <div style="flex:1"></div>
+      </div>
+    </div>
+    <div class="fd-dock">
+      <span class="fd-term on"><span class="dot wait"></span>claude · home-base-ui</span>
+      <span class="fd-term"><span class="dot run"></span>claude · home-base</span>
+      <span class="fd-term"><span class="dot run"></span>ubuntu · ~</span>
+      <span style="margin-left:auto;color:#4d5a72">terminals persist across refresh · Ctrl+` </span>
+    </div>
+  </div>
+  <p style="font-size:12px; opacity:.8">The screen answers one question: <b>"what state is everything in, and what needs me?"</b> Projects are cards with a 7-segment phase bar; live sessions dock at the bottom like a tray and expand to full height when you click. Waiting-on-you items are impossible to miss.</p>
+  <div class="options pick"><div class="option" data-choice="A" onclick="toggleSelect(this)"><div class="letter">A</div><div class="content"><h3>Choose Flight Deck</h3><p>Glanceable state machine — dense, dark, calm until something needs you.</p></div></div></div>
+</div>
+
+<!-- =============== B =============== -->
+<div class="section">
+  <div class="dirtag">Direction B · <b style="color:#c05621">Phase Journey</b> — the workflow arc IS the interface (editorial, light)</div>
+  <div class="frame pj">
+    <div class="pj-top"><span class="proj">home-base-ui</span><span class="sw">switch project ▾</span>
+      <div class="right"><span class="pj-chip">main · 2 ahead</span><span class="pj-chip">3 open issues</span><span class="pj-chip" style="background:#e9f3ec;color:#3e7d56;border-color:#cfe5d6">guardrails ✓</span></div>
+    </div>
+    <div class="pj-pipe">
+      <div class="pj-ph done"><span class="t"><span class="chk">✓</span> Idea</span><div class="pj-art"><span class="ok">PRD.md ✓</span></div></div>
+      <div class="pj-ph done"><span class="t"><span class="chk">✓</span> Design</span><div class="pj-art"><span class="ok">architecture.md ✓</span><span class="ok">2 ADRs ✓</span></div></div>
+      <div class="pj-ph done"><span class="t"><span class="chk">✓</span> Spec</span><div class="pj-art"><span class="ok">SPEC.md · 12 S-n ✓</span></div></div>
+      <div class="pj-ph done"><span class="t"><span class="chk">✓</span> Plan</span><div class="pj-art"><span class="ok">stories.md · 7 T-n ✓</span></div></div>
+      <div class="pj-ph cur"><span class="t">▶ Execute</span><div class="pj-art"><span>T-3 in progress</span><span>4 / 7 stories done</span></div><div class="go">Resume T-3 with Claude</div></div>
+      <div class="pj-ph"><span class="t">Verify</span><div class="pj-art"><span>spec coverage 8/12</span></div></div>
+    </div>
+    <div class="pj-work">
+      <div class="pj-stories">
+        <div class="h">Execute — stories.md</div>
+        <div class="pj-story done"><span class="id">T-1</span> Project scanner API <span style="margin-left:auto;font-size:9px;color:#4a9d6b">PR #12 merged</span></div>
+        <div class="pj-story done"><span class="id">T-2</span> Theme engine + presets <span style="margin-left:auto;font-size:9px;color:#4a9d6b">PR #14 merged</span></div>
+        <div class="pj-story"><span class="id">T-3</span> Live terminal dock <span style="margin-left:auto;font-size:9px;color:#c05621">● claude working</span></div>
+        <div class="pj-story"><span class="id">T-4</span> Needs-input notifications</div>
+      </div>
+      <div class="pj-termcard mono">
+        <div class="bar"><i></i> claude · T-3 · waiting for you</div>
+        <div>› Edit server/pty.ts — keep sessions<br>&nbsp;&nbsp;alive across reloads?<br><br><span style="color:#e8b04b">[approve] [view diff] [open full]</span></div>
+      </div>
+    </div>
+  </div>
+  <p style="font-size:12px; opacity:.8">One project at a time, and <b>your idea→verify arc is the literal spine of the screen</b>. Each phase column knows its artifacts and its owner-skill; the one action that moves the project forward is always the big orange button. Terminals appear <em>inside</em> the phase you're in.</p>
+  <div class="options pick"><div class="option" data-choice="B" onclick="toggleSelect(this)"><div class="letter">B</div><div class="content"><h3>Choose Phase Journey</h3><p>Workflow-first — the UI teaches and enforces the arc; deep focus on one project.</p></div></div></div>
+</div>
+
+<!-- =============== C =============== -->
+<div class="section">
+  <div class="dirtag">Direction C · <b style="color:#4f8cff">Command Deck</b> — full app shell, everything is a tab (VS Code / Warp energy)</div>
+  <div class="frame cd">
+    <div class="cd-title"><span class="dots"><i style="background:#3a4152"></i><i style="background:#3a4152"></i><i style="background:#3a4152"></i></span><span class="nm">Home Base — installed app · custom titlebar</span><span style="color:#5d6879;font-size:10px">Ctrl K</span></div>
+    <div class="cd-body">
+      <div class="cd-act"><span class="on">⌂</span><span class="badge">▣</span><span>⎇</span><span>🖥</span><span>🎨</span><span style="margin-top:auto">?</span></div>
+      <div class="cd-side">
+        <div class="lbl">Sessions</div>
+        <div class="cd-sess"><div class="r1"><span class="dot wait"></span>claude · home-base-ui</div><div class="r2 mono">T-3 · waiting on you · 12m</div></div>
+        <div class="cd-sess"><div class="r1"><span class="dot run"></span>claude · home-base</div><div class="r2 mono">verify · running · 3m</div></div>
+        <div class="cd-sess" style="opacity:.6"><div class="r1"><span class="dot idle"></span>ubuntu · ~</div><div class="r2 mono">idle</div></div>
+        <div class="lbl" style="margin-top:12px">Projects</div>
+        <div class="cd-sess"><div class="r1">home-base-ui</div><div class="r2 mono">execute · main ● · CI ✓</div></div>
+        <div class="cd-sess" style="opacity:.7"><div class="r1">home-base</div><div class="r2 mono">verify · 2 issues</div></div>
+      </div>
+      <div class="cd-stage">
+        <div class="cd-tabs">
+          <span class="cd-tab">⌂ Overview</span>
+          <span class="cd-tab on"><span class="dot wait"></span> claude · T-3</span>
+          <span class="cd-tab">SPEC.md</span>
+          <span class="cd-tab">diff · feat/rail</span>
+        </div>
+        <div class="cd-split">
+          <div class="cd-pane mono"><span class="p">›</span> I'll keep PTY sessions alive server-side and<br>&nbsp;&nbsp;reattach on reload. Updating server/pty.ts…<br><br><span class="p">?</span> Approve edit to <b style="color:#e2e8f4">server/pty.ts</b> <span style="color:#ffd166">[y/n/diff]</span><br><span style="opacity:.5">█</span></div>
+          <div class="cd-md"><h5>SPEC.md — live preview</h5><li><b style="color:#a8b6cf">S-4</b> terminals survive reload</li><li><b style="color:#a8b6cf">S-5</b> waiting sessions badge the app icon</li><li><b style="color:#a8b6cf">S-6</b> palette reaches any action ≤2 keys</li></div>
+        </div>
+        <div class="cd-status"><span class="ok">● guardrails</span><span class="mono">feat/rail · 2↑</span><span>spec 8/12 covered</span><span style="margin-left:auto">theme: midnight</span></div>
+      </div>
+    </div>
+  </div>
+  <p style="font-size:12px; opacity:.8">A real workbench: activity bar, session tree with live status, and a <b>tabbed stage where anything can live</b> — dashboard, Claude session, rendered spec, diff — including side-by-side splits. Closest to "single hub for everything"; heaviest chrome of the three.</p>
+  <div class="options pick"><div class="option" data-choice="C" onclick="toggleSelect(this)"><div class="letter">C</div><div class="content"><h3>Choose Command Deck</h3><p>Everything-is-a-tab workbench — maximum capability, most app-like.</p></div></div></div>
+</div>
+
+<p style="font-size:12px; opacity:.7">Hybrids are fair game — e.g. Flight Deck as the home screen with Phase Journey as each project's detail view. Say what you'd mix.</p>

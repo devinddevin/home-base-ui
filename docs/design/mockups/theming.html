@@ -1,0 +1,167 @@
+<h2>Same design, three skins — which ships as the default?</h2>
+<p class="subtitle">The new shell is fully token-driven: your existing theme engine restyles <em>everything</em> (chrome, cards, pipeline, terminals), not just the terminal. All presets stay available and the custom editor still works — this choice is only about the out-of-the-box default. Shown: the project homepage under three treatments.</p>
+
+<style>
+  .frame { border-radius: 11px; overflow: hidden; box-shadow: 0 10px 34px rgba(0,0,0,.3); margin: 12px 0 8px; border: 1px solid rgba(120,130,150,.25); font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; font-size: 11px; }
+  .frame * { box-sizing: border-box; }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .dirtag { display:inline-flex; gap:8px; font-size:13px; letter-spacing:.08em; text-transform:uppercase; opacity:.75; margin-top:24px; }
+  .dot { width:6px; height:6px; border-radius:50%; display:inline-block; }
+
+  .sh { display:flex; min-height:236px; }
+  .sh-act { width:38px; display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 0; font-size:13px; }
+  .sh-act span { width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:7px; opacity:.5; }
+  .sh-side { width:150px; padding:8px; }
+  .sh-side .lbl { font-size:8px; letter-spacing:.12em; text-transform:uppercase; margin:3px 4px 6px; opacity:.6; }
+  .sess { padding:6px 8px; border-radius:7px; margin-bottom:3px; }
+  .sess .r1 { display:flex; gap:6px; align-items:center; font-weight:600; font-size:10.5px; }
+  .sess .r2 { font-size:9px; margin-top:1px; opacity:.6; }
+  .sh-stage { flex:1; display:flex; flex-direction:column; }
+  .tabs { display:flex; }
+  .tab { padding:6px 13px; font-size:10px; }
+  .stagepad { flex:1; padding:12px 14px; }
+  .hero { display:flex; align-items:baseline; gap:10px; margin-bottom:10px; }
+  .hero .nm { font-size:15px; font-weight:800; letter-spacing:-.01em; }
+  .hero .chips { margin-left:auto; display:flex; gap:5px; }
+  .chip { border-radius:16px; padding:2px 9px; font-size:8.5px; }
+  .pipe { display:flex; gap:6px; margin-bottom:11px; }
+  .php { flex:1; border-radius:8px; padding:7px 8px; min-height:52px; }
+  .php .t { font-weight:700; font-size:9px; }
+  .php .a { font-size:8px; margin-top:4px; opacity:.75; }
+  .cols { display:flex; gap:9px; }
+  .cta { flex:1.2; border-radius:8px; padding:8px 11px; }
+  .cta .k { font-size:8px; letter-spacing:.1em; text-transform:uppercase; opacity:.65; }
+  .cta .v { font-weight:700; margin-top:2px; font-size:10.5px; }
+  .cta .b { display:inline-block; margin-top:6px; border-radius:6px; padding:4px 11px; font-size:9.5px; font-weight:700; }
+  .col { flex:1; border-radius:8px; padding:8px 11px; font-size:9px; }
+  .col .k { font-size:8px; letter-spacing:.1em; text-transform:uppercase; opacity:.6; margin-bottom:5px; }
+  .col .row { padding:2.5px 0; opacity:.85; }
+
+  /* — Midnight — */
+  .t1 { background:#171a21; color:#c3cad6; }
+  .t1 .sh-act, .t1 .tabs { background:#11141a; }
+  .t1 .sh-act { border-right:1px solid #232834; }
+  .t1 .sh-side { background:#141822; border-right:1px solid #232834; }
+  .t1 .sess { background:#181d29; border:1px solid #222939; }
+  .t1 .sess .r1 { color:#e2e8f4; }
+  .t1 .tabs { border-bottom:1px solid #232834; }
+  .t1 .tab.on { background:#171a21; color:#e8edf7; box-shadow:inset 0 2px 0 #4f8cff; }
+  .t1 .tab { color:#6c7789; }
+  .t1 .hero .nm { color:#eef2fb; }
+  .t1 .chip { background:#1a1f2b; border:1px solid #242c3e; color:#8b96aa; }
+  .t1 .chip.ok { color:#3ddc97; border-color:#1f4d38; background:#0f2419; }
+  .t1 .php { background:#1a1f2b; border:1px solid #242c3e; }
+  .t1 .php.done { opacity:.5; }
+  .t1 .php.cur { border-color:#4f8cff; box-shadow:0 0 12px #4f8cff33; background:#1b2334; }
+  .t1 .php .t { color:#c8d2e4; } .t1 .php.cur .t { color:#9cc0ff; }
+  .t1 .cta { background:linear-gradient(135deg,#274bff22,#4f8cff18); border:1px solid #33518f; }
+  .t1 .cta .v { color:#dbe6fb; } .t1 .cta .b { background:#4f8cff; color:#0a1020; }
+  .t1 .col { background:#1a1f2b; border:1px solid #242c3e; color:#8b96aa; }
+  .t1 .wait { background:#ffd166; box-shadow:0 0 5px #ffd16688; } .t1 .run { background:#3ddc97; }
+
+  /* — Daylight — */
+  .t2 { background:#f7f7f5; color:#3c4049; }
+  .t2 .sh-act { background:#ececea; border-right:1px solid #dddcd8; }
+  .t2 .sh-side { background:#f1f1ee; border-right:1px solid #e2e1dd; }
+  .t2 .sess { background:#fff; border:1px solid #e4e3df; }
+  .t2 .sess .r1 { color:#26282e; }
+  .t2 .tabs { background:#f1f1ee; border-bottom:1px solid #e2e1dd; }
+  .t2 .tab { color:#8a8d94; }
+  .t2 .tab.on { background:#f7f7f5; color:#1f2126; box-shadow:inset 0 2px 0 #2563eb; }
+  .t2 .hero .nm { color:#191b1f; }
+  .t2 .chip { background:#fff; border:1px solid #e4e3df; color:#6d7078; }
+  .t2 .chip.ok { color:#177245; border-color:#c4e3d1; background:#ecf7f0; }
+  .t2 .php { background:#fff; border:1px solid #e4e3df; }
+  .t2 .php.done { opacity:.55; }
+  .t2 .php.cur { border-color:#2563eb; box-shadow:0 4px 14px #2563eb22; }
+  .t2 .php .t { color:#3c4049; } .t2 .php.cur .t { color:#2563eb; }
+  .t2 .cta { background:#eaf0fe; border:1px solid #c6d6f8; }
+  .t2 .cta .v { color:#1e3a8a; } .t2 .cta .b { background:#2563eb; color:#fff; }
+  .t2 .col { background:#fff; border:1px solid #e4e3df; color:#6d7078; }
+  .t2 .wait { background:#d99a06; } .t2 .run { background:#16a34a; }
+
+  /* — Ember — */
+  .t3 { background:#16130f; color:#cfc4b4; }
+  .t3 .sh-act { background:#100e0b; border-right:1px solid #292319; }
+  .t3 .sh-side { background:#131007; background:#14110c; border-right:1px solid #292319; }
+  .t3 .sess { background:#1b1712; border:1px solid #2b2419; }
+  .t3 .sess .r1 { color:#efe6d8; }
+  .t3 .tabs { background:#14110c; border-bottom:1px solid #292319; }
+  .t3 .tab { color:#7d7263; }
+  .t3 .tab.on { background:#16130f; color:#f2e9da; box-shadow:inset 0 2px 0 #e8833a; }
+  .t3 .hero .nm { color:#f5ede0; }
+  .t3 .chip { background:#1b1712; border:1px solid #2b2419; color:#93887a; }
+  .t3 .chip.ok { color:#8fbf6f; border-color:#3a4526; background:#1c2213; }
+  .t3 .php { background:#1b1712; border:1px solid #2b2419; }
+  .t3 .php.done { opacity:.5; }
+  .t3 .php.cur { border-color:#e8833a; box-shadow:0 0 12px #e8833a33; background:#221a12; }
+  .t3 .php .t { color:#d8ccba; } .t3 .php.cur .t { color:#f0a468; }
+  .t3 .cta { background:linear-gradient(135deg,#e8833a1e,#c05e1a14); border:1px solid #6b4423; }
+  .t3 .cta .v { color:#f5e4d0; } .t3 .cta .b { background:#e8833a; color:#1c1206; }
+  .t3 .col { background:#1b1712; border:1px solid #2b2419; color:#93887a; }
+  .t3 .wait { background:#e8b04b; box-shadow:0 0 5px #e8b04b88; } .t3 .run { background:#8fbf6f; }
+</style>
+
+<!-- shared inner markup, three times -->
+<div class="section">
+  <div class="dirtag">1 · <b>Midnight</b> — what you've been looking at (cool blue-slate, blue accent)</div>
+  <div class="frame t1"><div class="sh">
+    <div class="sh-act"><span style="opacity:1;background:#232a3a">⌂</span><span>▣</span><span>⎇</span><span>🖥</span></div>
+    <div class="sh-side"><div class="lbl">Sessions</div>
+      <div class="sess"><div class="r1"><span class="dot wait"></span>claude · ui</div><div class="r2 mono">T-3 · waiting</div></div>
+      <div class="sess"><div class="r1"><span class="dot run"></span>claude · base</div><div class="r2 mono">verify · running</div></div>
+    </div>
+    <div class="sh-stage">
+      <div class="tabs"><span class="tab">⌂ Overview</span><span class="tab on">home-base-ui ⌂</span></div>
+      <div class="stagepad">
+        <div class="hero"><span class="nm">home-base-ui</span><div class="chips"><span class="chip mono">main · 2↑</span><span class="chip ok">CI ✓</span><span class="chip ok">guardrails ✓</span></div></div>
+        <div class="pipe"><div class="php done"><div class="t">✓ Idea</div></div><div class="php done"><div class="t">✓ Design</div></div><div class="php done"><div class="t">✓ Spec</div></div><div class="php done"><div class="t">✓ Plan</div></div><div class="php cur"><div class="t">▶ Execute</div><div class="a">T-3 · 4/7</div></div><div class="php"><div class="t">Verify</div><div class="a">8/12</div></div></div>
+        <div class="cols"><div class="cta"><div class="k">Next action</div><div class="v">Resume T-3 — terminal dock</div><span class="b">▶ Continue with Claude</span></div><div class="col"><div class="k">Ready issues</div><div class="row">#12 session reattach</div><div class="row">#15 palette jump</div></div></div>
+      </div>
+    </div>
+  </div></div>
+</div>
+
+<div class="section">
+  <div class="dirtag">2 · <b>Daylight</b> — clean light neutral (Things / Linear-light energy)</div>
+  <div class="frame t2"><div class="sh">
+    <div class="sh-act"><span style="opacity:1;background:#fff;border:1px solid #e4e3df">⌂</span><span>▣</span><span>⎇</span><span>🖥</span></div>
+    <div class="sh-side"><div class="lbl">Sessions</div>
+      <div class="sess"><div class="r1"><span class="dot wait"></span>claude · ui</div><div class="r2 mono">T-3 · waiting</div></div>
+      <div class="sess"><div class="r1"><span class="dot run"></span>claude · base</div><div class="r2 mono">verify · running</div></div>
+    </div>
+    <div class="sh-stage">
+      <div class="tabs"><span class="tab">⌂ Overview</span><span class="tab on">home-base-ui ⌂</span></div>
+      <div class="stagepad">
+        <div class="hero"><span class="nm">home-base-ui</span><div class="chips"><span class="chip mono">main · 2↑</span><span class="chip ok">CI ✓</span><span class="chip ok">guardrails ✓</span></div></div>
+        <div class="pipe"><div class="php done"><div class="t">✓ Idea</div></div><div class="php done"><div class="t">✓ Design</div></div><div class="php done"><div class="t">✓ Spec</div></div><div class="php done"><div class="t">✓ Plan</div></div><div class="php cur"><div class="t">▶ Execute</div><div class="a">T-3 · 4/7</div></div><div class="php"><div class="t">Verify</div><div class="a">8/12</div></div></div>
+        <div class="cols"><div class="cta"><div class="k">Next action</div><div class="v">Resume T-3 — terminal dock</div><span class="b">▶ Continue with Claude</span></div><div class="col"><div class="k">Ready issues</div><div class="row">#12 session reattach</div><div class="row">#15 palette jump</div></div></div>
+      </div>
+    </div>
+  </div></div>
+</div>
+
+<div class="section">
+  <div class="dirtag">3 · <b>Ember</b> — warm charcoal + amber accent (cozy late-night hacking)</div>
+  <div class="frame t3"><div class="sh">
+    <div class="sh-act"><span style="opacity:1;background:#241d13">⌂</span><span>▣</span><span>⎇</span><span>🖥</span></div>
+    <div class="sh-side"><div class="lbl">Sessions</div>
+      <div class="sess"><div class="r1"><span class="dot wait"></span>claude · ui</div><div class="r2 mono">T-3 · waiting</div></div>
+      <div class="sess"><div class="r1"><span class="dot run"></span>claude · base</div><div class="r2 mono">verify · running</div></div>
+    </div>
+    <div class="sh-stage">
+      <div class="tabs"><span class="tab">⌂ Overview</span><span class="tab on">home-base-ui ⌂</span></div>
+      <div class="stagepad">
+        <div class="hero"><span class="nm">home-base-ui</span><div class="chips"><span class="chip mono">main · 2↑</span><span class="chip ok">CI ✓</span><span class="chip ok">guardrails ✓</span></div></div>
+        <div class="pipe"><div class="php done"><div class="t">✓ Idea</div></div><div class="php done"><div class="t">✓ Design</div></div><div class="php done"><div class="t">✓ Spec</div></div><div class="php done"><div class="t">✓ Plan</div></div><div class="php cur"><div class="t">▶ Execute</div><div class="a">T-3 · 4/7</div></div><div class="php"><div class="t">Verify</div><div class="a">8/12</div></div></div>
+        <div class="cols"><div class="cta"><div class="k">Next action</div><div class="v">Resume T-3 — terminal dock</div><span class="b">▶ Continue with Claude</span></div><div class="col"><div class="k">Ready issues</div><div class="row">#12 session reattach</div><div class="row">#15 palette jump</div></div></div>
+      </div>
+    </div>
+  </div></div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="midnight" onclick="toggleSelect(this)"><div class="letter">1</div><div class="content"><h3>Midnight default</h3><p>Cool dark slate, blue accent — the look from the earlier mockups.</p></div></div>
+  <div class="option" data-choice="daylight" onclick="toggleSelect(this)"><div class="letter">2</div><div class="content"><h3>Daylight default</h3><p>Light neutral — calmer for daytime, prints the status colors more soberly.</p></div></div>
+  <div class="option" data-choice="ember" onclick="toggleSelect(this)"><div class="letter">3</div><div class="content"><h3>Ember default</h3><p>Warm charcoal + amber — distinct personality, easy on the eyes at night.</p></div></div>
+</div>

@@ -1,0 +1,79 @@
+# Architecture — home-base-ui
+
+> Written in the **Design** phase (`domain-modeling`, `codebase-design`) once the PRD
+> is trusted. Describes *how*, at a level a fresh session can act on.
+
+## Shape (one diagram / bullet tree)
+```
+browser (installed PWA, React + xterm.js)
+  shell/            ActivityBar · SessionTree · Stage (tabs+splits) · StatusBar · Palette
+  screens/          Overview · ProjectHome · TerminalView · MarkdownPreview · Appearance
+  theme/            token engine (CSS custom properties, whole-shell)
+        ▲ HTTP /api/*        ▲ WS /pty (attach by session id)
+server (Express, 127.0.0.1:4321 only)
+  projects.ts       scan ~/projects + ~/home-base → git/gh state
+  phases.ts         pure fn: specs/ artifacts → phase + per-artifact status
+  sessions.ts       PTY registry: spawn (whitelisted kinds), ring buffer, reattach
+  hooks.ts          POST /api/hooks/claude ← Claude Code Notification/Stop hooks
+  themes.ts         presets + custom themes (migrates old cockpit config)
+  tasks.ts          guardrails.json + package.json scripts → runnable tasks
+  prefs.ts          the ONLY writes: ~/.config/home-base/cockpit/*.json
+```
+Data flows one way: disk/git/GitHub → server → UI. UI actions run existing scripts in
+PTYs. Nothing round-trips through app-private state.
+
+## Domain model
+- **Project** — dir under `~/projects` (+ `~/home-base`). Fields: name, path, git
+  (branch, dirty, ahead), issues (nullable), phase. Invariant: derived fresh on scan,
+  never stored.
+- **Phase** — one of `idea | design | spec | plan | execute | verify | untracked`. Derived: first artifact in [PRD.md filled → design, architecture.md
+  filled → spec, SPEC.md has ≥1 `S-n` → plan, stories.md has ≥1 `T-n` → execute,
+  all `T-n` checked → verify, no `specs/` dir → untracked]. "Filled" = file differs
+  from its scaffold template beyond the substituted project name.
+- **Session** — server-side PTY. Fields: id, kind (`bash | claude | task | scaffold`),
+  cwd/project, status (`running | waiting | idle | exited`), ring buffer (≥5k lines).
+  Invariants: survives WS disconnect; only whitelisted kinds spawn; `waiting` set by
+  hook POST or explicit user mark, cleared on next input.
+- **Theme** — named token set (colors, accent, terminal palette). Presets: midnight
+  (default), daylight, ember. Custom themes user-owned, stored in prefs.
+- **Layout** — per-project tab/split arrangement, stored as a pref. Restoring a
+  layout after server restart lists dead sessions with confirm-to-respawn — never
+  auto-runs commands.
+
+## Key decisions (ADR-lite)
+- **Successor, not sibling:** built here; at parity, `~/home-base/bin/cockpit.sh`
+  points here and `~/home-base/cockpit/` is deleted. **Why:** deletion parity beats
+  two half-UIs. **Rejected:** in-place rewrite (couples redesign to old repo history).
+- **ADR-0007 inherited verbatim:** loopback-only, thin wrapper, no second brain.
+  **Rejected:** Tauri/Electron (research: PWA + badging + WCO covers app-feel; Tauri
+  stays a zero-rework escape hatch pointing at the same URL).
+- **Hooks over output-scraping** for waiting detection. **Why:** Claude Code's
+  Notification hook is the reliable signal; regexing PTY streams is brittle.
+  Fallback heuristic can come later. **Rejected:** ANSI/prompt sniffing as primary.
+- **Phase from artifacts, not a status field.** **Why:** no second brain; specs/ is
+  already ground truth. **Rejected:** phase stored in prefs or GitHub labels.
+- **Plain xterm panes for agent sessions** (no Warp-style block model). **Why:**
+  research found block UIs glitch on streaming agent CLIs; blocks add no value here.
+
+## Tech / stack
+- Stack: `node-ts`. Server: express, ws, node-pty (same deps as old cockpit — all
+  already audited). Web: react, @xterm/xterm + fit addon, vite. Palette: cmdk-style
+  component, no new heavy deps. No CSS framework — tokens + hand CSS (theming is a
+  feature, frameworks fight it).
+
+## Boundaries & interfaces
+- Stable: `GET /api/projects`, `GET /api/projects/:name` (incl. phase + artifacts),
+  `POST /api/sessions` / `WS /pty?id=`, `POST /api/hooks/claude`, `GET/PUT
+  /api/themes`, `GET /api/tasks/:project`. JSON shapes versioned in `server/types.ts`.
+- Internal: ring buffer format, layout pref schema, phase heuristics.
+- File contract: reads projects read-only; writes ONLY under
+  `~/.config/home-base/cockpit/`.
+
+## Test strategy
+- Unit (vitest, cited `S-n`): phase derivation over fixture `specs/` trees; session
+  registry lifecycle (spawn/detach/reattach/buffer); hook → status transitions; theme
+  validation + old-config migration; task discovery.
+- Integration: supertest over the API; WS attach/replay round-trip on a real PTY.
+- UI: component tests for palette filtering + session tree status; visual polish is
+  reviewed against `docs/design/mockups/`, not asserted in tests.
+- Guardrail green = typecheck + lint + vitest + build (guardrails.json `ci` set).
