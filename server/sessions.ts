@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Response } from 'express'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import type http from 'node:http'
@@ -62,6 +62,18 @@ const sessions = new Map<string, Session>()
 
 const REPLAY_CHUNK = 256 * 1024
 
+// S-5/S-8 ride on this channel — status changes push here, nobody polls.
+const eventClients = new Set<Response>()
+
+const infoOf = ({ id, kind, cwd, status }: Session): SessionInfo => ({ id, kind, cwd, status })
+
+function setStatus(session: Session, status: SessionInfo['status']): void {
+  if (session.status === status) return
+  session.status = status
+  const frame = `data: ${JSON.stringify(infoOf(session))}\n\n`
+  for (const res of eventClients) res.write(frame)
+}
+
 function sendExit(ws: WebSocket, code: number | null): void {
   if (ws.readyState !== WebSocket.OPEN) return
   ws.send(JSON.stringify({ type: 'exit', code }))
@@ -102,11 +114,38 @@ sessionsRouter.post('/sessions', (req, res) => {
     for (const ws of session.sockets) if (ws.readyState === WebSocket.OPEN) ws.send(b)
   })
   proc.onExit(({ exitCode }) => {
-    session.status = 'exited'
     session.exitCode = exitCode
+    setStatus(session, 'exited')
     for (const ws of session.sockets) sendExit(ws, exitCode)
   })
   res.status(201).json({ id: session.id, kind: session.kind, cwd: session.cwd, status: session.status })
+})
+
+/** Live session-event stream (SSE): a snapshot on connect, then every status change. */
+sessionsRouter.get('/events', (req, res) => {
+  res.writeHead(200, {
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache',
+    connection: 'keep-alive',
+  })
+  res.write(`event: snapshot\ndata: ${JSON.stringify(listSessions())}\n\n`)
+  eventClients.add(res)
+  req.on('close', () => eventClients.delete(res))
+})
+
+/** Claude Code Notification hook lands here; payload carries the session's cwd. */
+sessionsRouter.post('/hooks/claude', (req, res) => {
+  const cwd = typeof req.body?.cwd === 'string' ? path.resolve(req.body.cwd) : null
+  const matches = cwd
+    ? [...sessions.values()].filter(s => s.cwd === cwd && s.status === 'running')
+    : []
+  if (matches.length === 0) {
+    // S-25: accepted, logged, nothing changes
+    console.log(`hook: no tracked session for cwd ${req.body?.cwd ?? '(none)'}`)
+    return res.status(204).end()
+  }
+  for (const s of matches) setStatus(s, 'waiting')
+  res.json({ updated: matches.length })
 })
 
 export function attachPtyServer(server: http.Server): void {
@@ -142,10 +181,13 @@ export function attachPtyServer(server: http.Server): void {
     ws.on('message', raw => {
       let msg: { type?: string; data?: string; cols?: number; rows?: number }
       try { msg = JSON.parse(raw.toString()) } catch { return }
-      // Only a dead pty rejects input — future non-running states (waiting,
-      // idle: S-9/T-4) must still accept keystrokes.
+      // Only a dead pty rejects input — waiting/idle still accept keystrokes.
       if (session.status === 'exited') return
-      if (msg.type === 'input' && typeof msg.data === 'string') session.proc.write(msg.data)
+      if (msg.type === 'input' && typeof msg.data === 'string') {
+        // S-9: answering a waiting session puts it back to work
+        if (session.status === 'waiting') setStatus(session, 'running')
+        session.proc.write(msg.data)
+      }
       else if (msg.type === 'resize' && msg.cols && msg.rows && msg.cols > 0 && msg.rows > 0)
         session.proc.resize(msg.cols, msg.rows)
     })
