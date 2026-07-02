@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Config } from './config.js'
 import { loadConfig } from './config.js'
-import { scanAll } from './projects.js'
+import { ghConnected, scanAll } from './projects.js'
 
 function git(cwd: string, ...args: string[]) {
   execFileSync('git', args, { cwd, stdio: 'ignore' })
@@ -50,6 +50,13 @@ beforeAll(() => {
   mkdirSync(path.join(projectsDir, 'plain-dir'))
   mkdirSync(path.join(projectsDir, '.hidden'))
 
+  // tracked project mid-execute: 1 of 2 stories done → Overview card progress
+  const storied = path.join(projectsDir, 'storied-repo')
+  initRepo(storied)
+  mkdirSync(path.join(storied, 'specs'))
+  writeFileSync(path.join(storied, 'specs', 'stories.md'),
+    '# Stories\n\n- [x] **T-1 — done**\n  - Covers: S-1\n- [ ] **T-2 — pending**\n')
+
   cfg = { ...loadConfig({}), projectsDir, homeBase }
 })
 
@@ -57,8 +64,29 @@ describe('S-2: /api/projects returns every project with git state and phase', ()
   it('S-2: lists home-base first, then every non-hidden projects dir, sorted', async () => {
     const all = await scanAll(cfg)
     expect(all.map(p => p.name)).toEqual([
-      'home-base', 'ahead-repo', 'clean-repo', 'dirty-repo', 'plain-dir',
+      'home-base', 'ahead-repo', 'clean-repo', 'dirty-repo', 'plain-dir', 'storied-repo',
     ])
+  })
+
+  it('S-2/T-7: story progress rides along for tracked projects', async () => {
+    const all = await scanAll(cfg)
+    const byName = Object.fromEntries(all.map(p => [p.name, p]))
+    expect(byName['storied-repo']).toMatchObject({
+      phase: 'execute', storiesDone: 1, storiesTotal: 2,
+    })
+    expect(byName['plain-dir']).toMatchObject({ storiesDone: null, storiesTotal: null })
+  })
+
+  it('S-20: when gh cannot answer, issue counts are null and nothing else breaks', async () => {
+    const all = await scanAll(cfg) // fixture repos have no GitHub remote → gh errors
+    for (const p of all) expect(p.openIssues).toBeNull()
+    const byName = Object.fromEntries(all.map(p => [p.name, p]))
+    expect(byName['clean-repo']).toMatchObject({ branch: 'main', dirty: false })
+  })
+
+  it('S-20: a missing gh binary reports not-connected (no remote ≠ gh down)', async () => {
+    expect(await ghConnected('/no/such/bin/gh')).toBe(false)
+    expect(typeof await ghConnected()).toBe('boolean')
   })
 
   it('S-2: reports branch, dirty flag, ahead count, nullable issues, and a phase', async () => {

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
-import { detectPhase } from './phase.js'
+import { analyzeSpecs } from './phase.js'
 import type { ProjectInfo } from './types.js'
 
 const run = promisify(execFile)
@@ -29,12 +29,12 @@ async function gh(cwd: string, ...args: string[]): Promise<string | null> {
 }
 
 export async function scanProject(dir: string, cfg: Config = CONFIG): Promise<ProjectInfo> {
-  const [branch, status, age, aheadRaw, phase] = await Promise.all([
+  const [branch, status, age, aheadRaw, specsInfo] = await Promise.all([
     git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'),
     git(dir, 'status', '--porcelain'),
     git(dir, 'log', '-1', '--format=%cr'),
     git(dir, 'rev-list', '--count', '@{upstream}..HEAD'),
-    detectPhase(dir, path.join(cfg.homeBase, 'templates', 'specs')),
+    analyzeSpecs(dir, path.join(cfg.homeBase, 'templates', 'specs')),
   ])
   let openIssues: number | null = null
   if (branch !== null) {
@@ -50,7 +50,7 @@ export async function scanProject(dir: string, cfg: Config = CONFIG): Promise<Pr
     ahead: aheadRaw === null ? null : Number(aheadRaw),
     lastCommitAge: age,
     openIssues,
-    phase,
+    ...specsInfo,
   }
 }
 
@@ -64,7 +64,22 @@ export async function scanAll(cfg: Config = CONFIG): Promise<ProjectInfo[]> {
   return Promise.all([cfg.homeBase, ...dirs.sort()].map(d => scanProject(d, cfg)))
 }
 
+/** S-20 needs "gh missing or unauthenticated" distinguished from a repo that
+ * merely lacks a GitHub remote (both leave openIssues null). One auth probe
+ * answers it; the binary path is injectable so tests can force the ENOENT case. */
+export async function ghConnected(bin = 'gh'): Promise<boolean> {
+  try {
+    await run(bin, ['auth', 'status'], { timeout: 8000 })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const projectsRouter = Router()
 projectsRouter.get('/projects', async (_req, res) => {
   res.json(await scanAll())
+})
+projectsRouter.get('/gh', async (_req, res) => {
+  res.json({ connected: await ghConnected() })
 })

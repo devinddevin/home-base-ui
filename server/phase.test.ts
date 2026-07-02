@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { detectPhase } from './phase.js'
+import { analyzeSpecs, detectPhase } from './phase.js'
 
 let root: string
 let templates: string
@@ -209,5 +209,28 @@ describe('S-3: phase detection over fixture trees', () => {
     expect(await detectPhase(
       project('drift-arch', { 'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH }), gone,
     )).toBe('spec')
+  })
+})
+
+describe('analyzeSpecs: story progress for the Overview cards (T-7)', () => {
+  it('counts real T-n entries and how many are checked', async () => {
+    const a = await analyzeSpecs(project('prog-mixed', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH, 'SPEC.md': REAL_SPEC,
+      'stories.md': REAL_STORIES(false),
+    }), templates)
+    expect(a).toMatchObject({ phase: 'execute', storiesDone: 1, storiesTotal: 2 })
+  })
+
+  it('no real stories → null progress (template examples do not count)', async () => {
+    const a = await analyzeSpecs(project('prog-none'), templates)
+    expect(a).toMatchObject({ phase: 'idea', storiesDone: null, storiesTotal: null })
+  })
+
+  it('untracked → null progress', async () => {
+    const dir = path.join(root, 'prog-bare')
+    fs.mkdirSync(dir, { recursive: true })
+    expect(await analyzeSpecs(dir, templates)).toMatchObject({
+      phase: 'untracked', storiesDone: null, storiesTotal: null,
+    })
   })
 })

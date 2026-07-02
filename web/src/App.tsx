@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getProjects, getSessions, spawnSession, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
-import { ProjectActions, ProjectMeta } from './ProjectBits.js'
+import { getGhStatus, getProjects, getSessions, spawnSession, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
+import Overview from './Overview.js'
 import { createSessionStore } from './sessionStore.js'
 import SessionTree, { StatusDot, titleFor } from './SessionTree.js'
 import TerminalView from './TerminalView.js'
@@ -11,6 +11,7 @@ interface Tab { sessionId: string; title: string }
 
 export default function App() {
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
+  const [ghUp, setGhUp] = useState(true) // optimistic until /api/gh answers
   const [error, setError] = useState<string | null>(null)
   const [tabs, setTabs] = useState<Tab[]>([])
   const [activeTab, setActiveTab] = useState<string>(OVERVIEW)
@@ -26,6 +27,7 @@ export default function App() {
 
   useEffect(() => {
     getProjects().then(setProjects).catch(e => setError(String(e)))
+    getGhStatus().then(s => setGhUp(s.connected)).catch(() => setGhUp(false))
     // S-6: a reload reattaches to every live pty — waiting/idle included,
     // they're still running processes (review finding on T-5).
     getSessions().then(list => {
@@ -105,23 +107,14 @@ export default function App() {
 
         <div className="stage-body">
           {activeTab === OVERVIEW && (
-            <div className="ov">
-              <div className="ov-grid">
-                {projects?.map(p => (
-                  <div key={p.path} className="ov-card">
-                    <div className="hd">
-                      <span className="nm">{p.name}</span>
-                      <span className="ph">{p.phase}</span>
-                    </div>
-                    <div className="meta">
-                      <ProjectMeta p={p} issues />
-                    </div>
-                    <ProjectActions p={p} onSpawn={spawn} />
-                  </div>
-                ))}
-              </div>
-              {error && <p className="err">{error}</p>}
-            </div>
+            <Overview
+              projects={projects}
+              sessions={sessions}
+              error={error}
+              ghConnected={ghUp}
+              onSpawn={spawn}
+              onOpenSession={openSession}
+            />
           )}
           {tabs.map(t => (
             <TerminalView key={t.sessionId} sessionId={t.sessionId} active={t.sessionId === activeTab} />

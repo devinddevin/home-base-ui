@@ -75,9 +75,16 @@
 .statusbar .warn { color: var(--warn); }
 .statusbar .right { margin-left: auto; }
 
-/* interim overview (placeholder until T-7) */
+/* Overview tab (T-7) — mockup home-hybrid.html screen 1 */
 .ov { flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;
   overflow-y: auto; position: absolute; inset: 0; }
+.ov-needs { background: linear-gradient(90deg, #2a2210, #181307); border: 1px solid #4d3f14;
+  border-radius: 9px; padding: 9px 13px; display: flex; align-items: center; gap: 10px; }
+.ov-needs .tag { background: var(--warn); color: #221a02; font-weight: 700; font-size: 9px;
+  letter-spacing: .08em; border-radius: 4px; padding: 2px 6px; }
+.ov-needs .msg { color: #e8d9a8; font-size: 12px; }
+.ov-needs .act { margin-left: auto; background: var(--warn); color: #221a02; border-radius: 6px;
+  padding: 4px 12px; font-weight: 600; border: none; cursor: pointer; font-size: 12px; }
 .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .ov-card { background: var(--bg1); border: 1px solid var(--border-card); border-radius: 10px;
   padding: 12px 14px; }
@@ -86,9 +93,18 @@
 .ov-card .hd .ph { margin-left: auto; font-size: 9px; letter-spacing: .07em; color: #5aa9ff;
   background: #12203a; border: 1px solid #1f3a66; padding: 2px 8px; border-radius: 20px;
   text-transform: uppercase; }
-.ov-card .meta { color: var(--dim); font-size: 11px; margin-bottom: 8px; }
+.ov-card .hd .ph.untracked { color: #c9a86a; border-color: #4d3f14; background: #221a02; }
+.ov-seg { display: flex; gap: 3px; margin: 8px 0 9px; }
+.ov-seg i { flex: 1; height: 4px; border-radius: 2px; background: var(--border-card); }
+.ov-seg i.done { background: var(--ok); }
+.ov-seg i.cur { background: var(--accent); box-shadow: 0 0 6px #4f8cff88; }
+.ov-meta { display: flex; gap: 12px; color: var(--dim); font-size: 10.5px; margin-bottom: 8px;
+  flex-wrap: wrap; }
+.ov-meta b { color: #9fb0cc; font-weight: 600; }
 .ov-card button { background: var(--bg-item); border: 1px solid var(--border-card);
   border-radius: 6px; color: var(--text); font-size: 11px; padding: 3px 9px;
   margin-right: 6px; cursor: pointer; }
 .ov-card button:hover { border-color: #33405c; color: var(--bright); }
+.ov-ghnote { color: var(--dimmer); font-size: 11px; }
+.mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
 .err { color: #e5484d; font-size: 12px; }

@@ -66,6 +66,9 @@
   - Verified by: with gh unauthenticated, every card renders with "—" and a
     "GitHub not connected" note; nothing else breaks.
   - Depends on: T-5, T-6
+  - Notes (deferred deliberately): mockup shows a 7th post-verify segment
+    (optimize) — the S-3 engine has no such phase, segments stay 6. CI chip on
+    cards and the "+ New project" card land with their data/flows (T-8, T-12).
 - [ ] **T-8 — Project homepage: pipeline, chips, next-action, untracked fallback** (M/L)
   - Covers: S-4, S-21
   - Verified by: real project's pipeline matches its specs/ state; specs-less repo

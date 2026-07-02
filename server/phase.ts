@@ -71,11 +71,19 @@ async function isFilled(text: string | null, templatePath: string, name: string)
   return filledByMarkers(text)
 }
 
-export async function detectPhase(dir: string, templatesSpecsDir: string): Promise<Phase> {
+export interface SpecsAnalysis {
+  phase: Phase
+  /** Real T-n counts for progress display; null when there are none. */
+  storiesDone: number | null
+  storiesTotal: number | null
+}
+
+export async function analyzeSpecs(dir: string, templatesSpecsDir: string): Promise<SpecsAnalysis> {
+  const untracked: SpecsAnalysis = { phase: 'untracked', storiesDone: null, storiesTotal: null }
   const specs = path.join(dir, 'specs')
   try {
-    if (!(await fs.stat(specs)).isDirectory()) return 'untracked'
-  } catch { return 'untracked' }
+    if (!(await fs.stat(specs)).isDirectory()) return untracked
+  } catch { return untracked }
 
   const name = path.basename(dir)
   const [prd, arch, spec, stories] = await Promise.all([
@@ -86,11 +94,24 @@ export async function detectPhase(dir: string, templatesSpecsDir: string): Promi
   ])
 
   const storyLines = realIdLines(stories, 'T')
-  if (storyLines.length > 0)
+  if (storyLines.length > 0) {
     // S-3: "all T-n checked" — a real T-n without a checkbox is not checked
-    return storyLines.every(l => l.checked === true) ? 'verify' : 'execute'
-  if (realIdLines(spec, 'S').length > 0) return 'plan'
-  if (await isFilled(arch, path.join(templatesSpecsDir, 'architecture.md'), name)) return 'spec'
-  if (await isFilled(prd, path.join(templatesSpecsDir, 'PRD.md'), name)) return 'design'
-  return 'idea'
+    const done = storyLines.filter(l => l.checked === true).length
+    return {
+      phase: done === storyLines.length ? 'verify' : 'execute',
+      storiesDone: done,
+      storiesTotal: storyLines.length,
+    }
+  }
+  const prePlanPhase = async (): Promise<Phase> => {
+    if (realIdLines(spec, 'S').length > 0) return 'plan'
+    if (await isFilled(arch, path.join(templatesSpecsDir, 'architecture.md'), name)) return 'spec'
+    if (await isFilled(prd, path.join(templatesSpecsDir, 'PRD.md'), name)) return 'design'
+    return 'idea'
+  }
+  return { phase: await prePlanPhase(), storiesDone: null, storiesTotal: null }
+}
+
+export async function detectPhase(dir: string, templatesSpecsDir: string): Promise<Phase> {
+  return (await analyzeSpecs(dir, templatesSpecsDir)).phase
 }

@@ -1,10 +1,9 @@
 import type { ProjectInfo, SpawnKind } from './api.js'
 
-/** Shared between the sidebar tree and the interim Overview cards. */
-export const ProjectMeta = ({ p, issues = false }: { p: ProjectInfo; issues?: boolean }) => (
+/** Shared between the sidebar tree and the Overview cards. */
+export const ProjectMeta = ({ p }: { p: ProjectInfo }) => (
   <>
     {p.branch ?? 'no git'}{p.dirty ? ' ●' : ''}{p.ahead ? ` · ${p.ahead}↑` : ''}
-    {issues && (p.openIssues != null ? ` · ${p.openIssues} issues` : ' · —')}
   </>
 )
 
