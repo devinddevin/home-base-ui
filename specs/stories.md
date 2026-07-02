@@ -61,7 +61,7 @@
   - Depends on: T-1 (parallelizable with T-3..T-5)
   - Notes: RISK #2 — run heuristic over real projects first; template drift may
     need a placeholder-marker fallback (architecture.md edit, never a SPEC edit).
-- [ ] **T-7 — Overview screen: phase cards, needs-you strip shell, gh degradation** (M)
+- [x] **T-7 — Overview screen: phase cards, needs-you strip shell, gh degradation** (M) — PR #30
   - Covers: S-20
   - Verified by: with gh unauthenticated, every card renders with "—" and a
     "GitHub not connected" note; nothing else breaks.
