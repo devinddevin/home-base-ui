@@ -1,0 +1,57 @@
+import { Router } from 'express'
+import { execFile } from 'node:child_process'
+import { readdir } from 'node:fs/promises'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import type { Config } from './config.js'
+import { CONFIG } from './config.js'
+import type { ProjectInfo } from './types.js'
+
+const run = promisify(execFile)
+
+async function git(cwd: string, ...args: string[]): Promise<string | null> {
+  try { return (await run('git', args, { cwd })).stdout.trim() } catch { return null }
+}
+
+async function gh(cwd: string, args: string[]): Promise<string | null> {
+  try { return (await run('gh', args, { cwd, timeout: 8000 })).stdout } catch { return null }
+}
+
+export async function scanProject(dir: string): Promise<ProjectInfo> {
+  const [branch, status, age, aheadRaw] = await Promise.all([
+    git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'),
+    git(dir, 'status', '--porcelain'),
+    git(dir, 'log', '-1', '--format=%cr'),
+    git(dir, 'rev-list', '--count', '@{upstream}..HEAD'),
+  ])
+  let openIssues: number | null = null
+  if (branch !== null) {
+    const out = await gh(dir, ['issue', 'list', '--json', 'number', '--limit', '200'])
+    if (out !== null) { try { openIssues = JSON.parse(out).length } catch { /* null */ } }
+  }
+  return {
+    name: path.basename(dir),
+    path: dir,
+    branch,
+    dirty: status !== null && status.length > 0,
+    ahead: aheadRaw === null ? null : Number(aheadRaw),
+    lastCommitAge: age,
+    openIssues,
+    phase: 'untracked', // real detection lands with the phase engine (S-3)
+  }
+}
+
+export async function scanAll(cfg: Config = CONFIG): Promise<ProjectInfo[]> {
+  let dirs: string[] = []
+  try {
+    dirs = (await readdir(cfg.projectsDir, { withFileTypes: true }))
+      .filter(e => e.isDirectory() && !e.name.startsWith('.'))
+      .map(e => path.join(cfg.projectsDir, e.name))
+  } catch { /* ~/projects may not exist yet */ }
+  return Promise.all([cfg.homeBase, ...dirs.sort()].map(scanProject))
+}
+
+export const projectsRouter = Router()
+projectsRouter.get('/projects', async (_req, res) => {
+  res.json(await scanAll())
+})
