@@ -1,6 +1,6 @@
-import type { ProjectInfo } from '../../server/types.js'
+import type { ProjectInfo, SessionInfo, SpawnKind } from '../../server/types.js'
 
-export type { Phase, ProjectInfo } from '../../server/types.js'
+export type { Phase, ProjectInfo, SessionInfo, SpawnKind } from '../../server/types.js'
 
 async function get<T>(url: string): Promise<T> {
   const res = await fetch(url)
@@ -9,3 +9,14 @@ async function get<T>(url: string): Promise<T> {
 }
 
 export const getProjects = () => get<ProjectInfo[]>('/api/projects')
+export const getSessions = () => get<SessionInfo[]>('/api/sessions')
+
+export async function spawnSession(kind: SpawnKind, cwd?: string): Promise<SessionInfo> {
+  const res = await fetch('/api/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind, cwd }),
+  })
+  if (!res.ok) throw new Error((await res.json()).error ?? `spawn: ${res.status}`)
+  return res.json() as Promise<SessionInfo>
+}

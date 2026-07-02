@@ -9,6 +9,16 @@ import type { ProjectInfo } from './types.js'
 
 const run = promisify(execFile)
 
+export const STACKS = ['node-ts', 'python', 'rust', 'generic'] as const
+
+export function validateNewProject(name: unknown, stack: unknown): string | null {
+  if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]{0,49}$/.test(name))
+    return 'name must be lowercase letters/digits/hyphens (max 50)'
+  if (typeof stack !== 'string' || !(STACKS as readonly string[]).includes(stack))
+    return `stack must be one of: ${STACKS.join(', ')}`
+  return null
+}
+
 async function git(cwd: string, ...args: string[]): Promise<string | null> {
   try { return (await run('git', args, { cwd })).stdout.trim() } catch { return null }
 }

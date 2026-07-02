@@ -3,6 +3,17 @@
 export type Phase =
   | 'idea' | 'design' | 'spec' | 'plan' | 'execute' | 'verify' | 'untracked'
 
+export type SpawnKind = 'bash' | 'claude' | 'task' | 'scaffold'
+
+export type SessionStatus = 'running' | 'waiting' | 'idle' | 'exited'
+
+export interface SessionInfo {
+  id: string
+  kind: SpawnKind
+  cwd: string
+  status: SessionStatus
+}
+
 export interface ProjectInfo {
   name: string
   path: string

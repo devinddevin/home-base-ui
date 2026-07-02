@@ -1,0 +1,103 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type http from 'node:http'
+import { AddressInfo } from 'node:net'
+import path from 'node:path'
+import WebSocket from 'ws'
+import { loadConfig } from './config.js'
+import { commandFor } from './sessions.js'
+import { startServer } from './index.js'
+
+const cfg = loadConfig({})
+
+let base: string
+let wsBase: string
+let server: http.Server
+
+beforeAll(async () => {
+  server = await startServer(0)
+  const { port } = server.address() as AddressInfo
+  base = `http://127.0.0.1:${port}`
+  wsBase = `ws://127.0.0.1:${port}`
+})
+afterAll(() => server.close())
+
+const spawn = (body: object) =>
+  fetch(`${base}/api/sessions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+describe('commandFor: whitelisted kinds, cwd jailed to home', () => {
+  it('S-24: rejects kinds outside the whitelist', () => {
+    expect(commandFor({ kind: 'rm' } as never, cfg)).toEqual({ error: 'unknown spawn kind' })
+  })
+  it('S-24: rejects cwd outside home', () => {
+    expect(commandFor({ kind: 'bash', cwd: '/etc' }, cfg)).toEqual({ error: 'cwd outside home' })
+  })
+  it('maps bash to a login shell in the requested cwd', () => {
+    expect(commandFor({ kind: 'bash', cwd: cfg.home }, cfg))
+      .toEqual({ file: 'bash', args: ['-l'], cwd: cfg.home })
+  })
+  it('scaffold validates name and stack before resolving new-project.sh', () => {
+    expect(commandFor({ kind: 'scaffold', name: 'Bad Name', stack: 'node-ts' }, cfg))
+      .toHaveProperty('error')
+    expect(commandFor({ kind: 'scaffold', name: 'ok-name', stack: 'node-ts' }, cfg)).toEqual({
+      file: path.join(cfg.homeBase, 'bin', 'new-project.sh'),
+      args: ['ok-name', 'node-ts'],
+      cwd: cfg.home,
+    })
+  })
+})
+
+describe('S-24: POST /api/sessions enforces the whitelist', () => {
+  it('S-24: non-whitelisted kind → 400 and nothing is spawned', async () => {
+    const res = await spawn({ kind: 'rm' })
+    expect(res.status).toBe(400)
+    const list = await (await fetch(`${base}/api/sessions`)).json()
+    expect(list).toEqual([])
+  })
+
+  it('S-24: bad cwd → 400 and nothing is spawned', async () => {
+    const res = await spawn({ kind: 'bash', cwd: '/etc' })
+    expect(res.status).toBe(400)
+    expect(await (await fetch(`${base}/api/sessions`)).json()).toEqual([])
+  })
+})
+
+describe('spawn + attach round-trip over a real PTY', () => {
+  it('spawns bash, attaches by id, echoes input, lists the session', async () => {
+    const res = await spawn({ kind: 'bash', cwd: cfg.home })
+    expect(res.status).toBe(201)
+    const { id } = await res.json()
+    expect(typeof id).toBe('string')
+
+    const list = await (await fetch(`${base}/api/sessions`)).json()
+    expect(list).toMatchObject([{ id, kind: 'bash', status: 'running' }])
+
+    const ws = new WebSocket(`${wsBase}/pty?id=${id}`)
+    const sawEcho = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('no echo within 15s')), 15000)
+      let out = ''
+      ws.on('message', (data: Buffer, isBinary: boolean) => {
+        if (!isBinary && data.toString().startsWith('{')) return // control frames
+        out += data.toString()
+        if (out.includes('HBUI_OK')) { clearTimeout(timer); resolve() }
+      })
+      ws.on('open', () => ws.send(JSON.stringify({ type: 'input', data: 'echo HBUI_$(echo OK)\r' })))
+      ws.on('error', reject)
+    })
+    await sawEcho
+    ws.close()
+  }, 20000)
+
+  it('attaching to an unknown id reports an error and closes', async () => {
+    const ws = new WebSocket(`${wsBase}/pty?id=nope`)
+    const msg = await new Promise<string>((resolve, reject) => {
+      ws.on('message', d => resolve(d.toString()))
+      ws.on('error', reject)
+      setTimeout(() => reject(new Error('no reply')), 5000)
+    })
+    expect(JSON.parse(msg)).toMatchObject({ type: 'error' })
+  })
+})

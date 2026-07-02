@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CONFIG } from './config.js'
 import { projectsRouter } from './projects.js'
+import { attachPtyServer, sessionsRouter } from './sessions.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -12,8 +13,11 @@ export function createServer(): http.Server {
   app.use(express.json())
   app.get('/api/health', (_req, res) => res.json({ ok: true }))
   app.use('/api', projectsRouter)
+  app.use('/api', sessionsRouter)
   app.use(express.static(path.join(__dirname, '..', 'web', 'dist')))
-  return http.createServer(app)
+  const server = http.createServer(app)
+  attachPtyServer(server)
+  return server
 }
 
 /** S-1: always binds 127.0.0.1 — non-loopback exposure is out of scope by decision. */
