@@ -8,6 +8,6 @@
   },
   "onEdit": ["typecheck"],
   "ci": ["typecheck", "lint", "test", "build"],
-  "failMode": "warn",
+  "failMode": "block",
   "specCoverage": "warn"
 }
