@@ -1,22 +1,19 @@
-import type { ProjectInfo, SessionInfo, SpawnKind } from './api.js'
+import { PHASES, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
 import { ProjectActions, ProjectMeta } from './ProjectBits.js'
 import { titleFor } from './SessionTree.js'
-
-/** Tracked pipeline order for the card segment bars (untracked has no bar). */
-const PIPELINE = ['idea', 'design', 'spec', 'plan', 'execute', 'verify'] as const
 
 interface Props {
   projects: ProjectInfo[] | null
   sessions: SessionInfo[]
   error: string | null
+  /** S-20: from /api/gh — a repo without a GitHub remote must NOT trip this */
+  ghConnected: boolean
   onSpawn: (kind: SpawnKind, cwd: string) => void
   onOpenSession: (id: string) => void
 }
 
-export default function Overview({ projects, sessions, error, onSpawn, onOpenSession }: Props) {
+export default function Overview({ projects, sessions, error, ghConnected, onSpawn, onOpenSession }: Props) {
   const waiting = sessions.filter(s => s.status === 'waiting')
-  // S-20: null = gh couldn't answer (missing/unauthenticated), 0 = zero issues
-  const ghDown = (projects ?? []).some(p => p.openIssues === null)
 
   return (
     <div className="ov">
@@ -34,7 +31,7 @@ export default function Overview({ projects, sessions, error, onSpawn, onOpenSes
       <div className="ov-grid">
         {projects?.map(p => {
           const live = sessions.filter(s => s.cwd === p.path && s.status !== 'exited').length
-          const at = PIPELINE.indexOf(p.phase as typeof PIPELINE[number])
+          const at = p.phase === 'untracked' ? -1 : PHASES.indexOf(p.phase)
           return (
             <div key={p.path} className="ov-card" data-phase={p.phase}>
               <div className="hd">
@@ -43,7 +40,7 @@ export default function Overview({ projects, sessions, error, onSpawn, onOpenSes
               </div>
               {at >= 0 && (
                 <div className="ov-seg">
-                  {PIPELINE.map((ph, i) => (
+                  {PHASES.map((ph, i) => (
                     <i key={ph} className={i < at ? 'done' : i === at ? 'cur' : ''} title={ph} />
                   ))}
                 </div>
@@ -60,7 +57,7 @@ export default function Overview({ projects, sessions, error, onSpawn, onOpenSes
         })}
       </div>
 
-      {ghDown && <p className="ov-ghnote">GitHub not connected — issue counts unavailable</p>}
+      {!ghConnected && <p className="ov-ghnote">GitHub not connected — issue counts unavailable</p>}
     </div>
   )
 }

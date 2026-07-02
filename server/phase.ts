@@ -103,13 +103,13 @@ export async function analyzeSpecs(dir: string, templatesSpecsDir: string): Prom
       storiesTotal: storyLines.length,
     }
   }
-  const early = async (): Promise<Phase> => {
+  const prePlanPhase = async (): Promise<Phase> => {
     if (realIdLines(spec, 'S').length > 0) return 'plan'
     if (await isFilled(arch, path.join(templatesSpecsDir, 'architecture.md'), name)) return 'spec'
     if (await isFilled(prd, path.join(templatesSpecsDir, 'PRD.md'), name)) return 'design'
     return 'idea'
   }
-  return { phase: await early(), storiesDone: null, storiesTotal: null }
+  return { phase: await prePlanPhase(), storiesDone: null, storiesTotal: null }
 }
 
 export async function detectPhase(dir: string, templatesSpecsDir: string): Promise<Phase> {

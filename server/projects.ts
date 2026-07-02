@@ -64,7 +64,22 @@ export async function scanAll(cfg: Config = CONFIG): Promise<ProjectInfo[]> {
   return Promise.all([cfg.homeBase, ...dirs.sort()].map(d => scanProject(d, cfg)))
 }
 
+/** S-20 needs "gh missing or unauthenticated" distinguished from a repo that
+ * merely lacks a GitHub remote (both leave openIssues null). One auth probe
+ * answers it; the binary path is injectable so tests can force the ENOENT case. */
+export async function ghConnected(bin = 'gh'): Promise<boolean> {
+  try {
+    await run(bin, ['auth', 'status'], { timeout: 8000 })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const projectsRouter = Router()
 projectsRouter.get('/projects', async (_req, res) => {
   res.json(await scanAll())
+})
+projectsRouter.get('/gh', async (_req, res) => {
+  res.json({ connected: await ghConnected() })
 })

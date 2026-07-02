@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Config } from './config.js'
 import { loadConfig } from './config.js'
-import { scanAll } from './projects.js'
+import { ghConnected, scanAll } from './projects.js'
 
 function git(cwd: string, ...args: string[]) {
   execFileSync('git', args, { cwd, stdio: 'ignore' })
@@ -82,6 +82,11 @@ describe('S-2: /api/projects returns every project with git state and phase', ()
     for (const p of all) expect(p.openIssues).toBeNull()
     const byName = Object.fromEntries(all.map(p => [p.name, p]))
     expect(byName['clean-repo']).toMatchObject({ branch: 'main', dirty: false })
+  })
+
+  it('S-20: a missing gh binary reports not-connected (no remote ≠ gh down)', async () => {
+    expect(await ghConnected('/no/such/bin/gh')).toBe(false)
+    expect(typeof await ghConnected()).toBe('boolean')
   })
 
   it('S-2: reports branch, dirty flag, ahead count, nullable issues, and a phase', async () => {

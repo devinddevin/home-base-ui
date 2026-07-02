@@ -1,7 +1,9 @@
 /** Versioned JSON shapes for the public API surface (architecture.md: Boundaries). */
 
-export type Phase =
-  | 'idea' | 'design' | 'spec' | 'plan' | 'execute' | 'verify' | 'untracked'
+/** Tracked pipeline in order — the one source of phase-order knowledge. */
+export const PHASES = ['idea', 'design', 'spec', 'plan', 'execute', 'verify'] as const
+
+export type Phase = typeof PHASES[number] | 'untracked'
 
 export type SpawnKind = 'bash' | 'claude' | 'task' | 'scaffold'
 
