@@ -54,7 +54,7 @@
     window-controls-overlay (fake window chrome in a browser tab is noise).
     Activity-bar icons and status-bar guardrails/janitor fields appear as their
     features land (T-8/T-9/T-13, T-7) — no dead buttons.
-- [ ] **T-6 — Phase detection engine** (M)
+- [x] **T-6 — Phase detection engine** (M) — PR #29
   - Covers: S-3
   - Verified by: fixture trees produce all 7 phases per S-3's table;
     `/api/projects` shows sane phases for the real `~/projects` set.
