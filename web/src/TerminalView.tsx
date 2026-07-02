@@ -1,10 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 
+const BACKOFF_START_MS = 500
+const BACKOFF_MAX_MS = 8000
+
 export default function TerminalView({ sessionId, active }: { sessionId: string; active: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const [detached, setDetached] = useState(false)
 
   useEffect(() => {
     const host = hostRef.current!
@@ -19,39 +23,89 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
     term.open(host)
     fit.fit()
 
-    const ws = new WebSocket(`ws://${location.host}/pty?id=${sessionId}`)
-    ws.binaryType = 'arraybuffer'
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
-    ws.onmessage = ev => {
-      if (typeof ev.data === 'string') {
-        try {
-          const msg = JSON.parse(ev.data)
-          if (msg.type === 'exit') term.write(`\r\n\x1b[2m[exited: ${msg.code}]\x1b[0m\r\n`)
-          if (msg.type === 'error') term.write(`\r\n\x1b[31m[${msg.message}]\x1b[0m\r\n`)
-        } catch { /* not a control frame */ }
-        return
+    // S-6/S-22 client half: track how many pty bytes we've processed, and on
+    // every (re)connect ask the server to replay from exactly there.
+    let offset = 0
+    let ws: WebSocket | null = null
+    let backoff = BACKOFF_START_MS
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
+    let done = false // unmounted, session exited, or server says unknown
+
+    const connect = () => {
+      if (done) return
+      ws = new WebSocket(`ws://${location.host}/pty?id=${sessionId}&since=${offset}`)
+      ws.binaryType = 'arraybuffer'
+      ws.onopen = () => {
+        setDetached(false)
+        backoff = BACKOFF_START_MS
+        ws!.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
       }
-      term.write(new Uint8Array(ev.data))
+      ws.onmessage = ev => {
+        if (typeof ev.data === 'string') {
+          try {
+            const msg = JSON.parse(ev.data)
+            if (msg.type === 'exit') {
+              done = true
+              term.write(`\r\n\x1b[2m[exited: ${msg.code}]\x1b[0m\r\n`)
+            }
+            if (msg.type === 'error') {
+              done = true
+              term.write(`\r\n\x1b[31m[${msg.message}]\x1b[0m\r\n`)
+            }
+          } catch { /* not a control frame */ }
+          return
+        }
+        const bytes = new Uint8Array(ev.data)
+        offset += bytes.byteLength
+        // Chunked writes keep xterm responsive on multi-MB replays.
+        for (let i = 0; i < bytes.byteLength; i += 64 * 1024) term.write(bytes.subarray(i, i + 64 * 1024))
+      }
+      ws.onclose = () => {
+        if (done) return
+        setDetached(true)
+        retryTimer = setTimeout(connect, backoff)
+        backoff = Math.min(backoff * 2, BACKOFF_MAX_MS)
+      }
     }
+    connect()
+
     const onData = term.onData(d => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'input', data: d }))
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'input', data: d }))
     })
     const ro = new ResizeObserver(() => {
       fit.fit()
-      if (ws.readyState === WebSocket.OPEN)
+      if (ws?.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
     })
     ro.observe(host)
 
-    return () => { ro.disconnect(); onData.dispose(); ws.close(); term.dispose() }
+    return () => {
+      done = true
+      if (retryTimer) clearTimeout(retryTimer)
+      ro.disconnect()
+      onData.dispose()
+      ws?.close()
+      term.dispose()
+    }
   }, [sessionId])
 
   useEffect(() => { if (active) hostRef.current?.querySelector('textarea')?.focus() }, [active])
 
   return (
-    <div ref={hostRef} style={{
+    <div style={{
       position: 'absolute', inset: 0, padding: 8, background: '#12151c',
       display: active ? 'block' : 'none',
-    }} />
+    }}>
+      {detached && (
+        <div style={{
+          position: 'absolute', top: 8, right: 16, zIndex: 1, padding: '3px 10px',
+          borderRadius: 7, fontSize: 11, background: '#3a2b12', color: '#f0b04a',
+          border: '1px solid #6b4d1b',
+        }}>
+          reconnecting…
+        </div>
+      )}
+      <div ref={hostRef} style={{ position: 'absolute', inset: 8 }} />
+    </div>
   )
 }

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
-import { getProjects, spawnSession, type ProjectInfo, type SpawnKind } from './api.js'
+import { getProjects, getSessions, spawnSession, type ProjectInfo, type SpawnKind } from './api.js'
 import TerminalView from './TerminalView.js'
 
 interface Tab { sessionId: string; title: string }
+
+const glyph = (kind: SpawnKind) => (kind === 'claude' ? '✦' : '⬒')
+const basename = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
 
 export default function App() {
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
@@ -12,6 +15,18 @@ export default function App() {
 
   useEffect(() => {
     getProjects().then(setProjects).catch(e => setError(String(e)))
+    // S-6: a reload reattaches to whatever is still running server-side.
+    getSessions().then(sessions => {
+      const running = sessions.filter(s => s.status === 'running')
+      if (running.length === 0) return
+      setTabs(t => [
+        ...t,
+        ...running
+          .filter(s => !t.some(x => x.sessionId === s.id))
+          .map(s => ({ sessionId: s.id, title: `${glyph(s.kind)} ${s.kind} · ${basename(s.cwd)}` })),
+      ])
+      setActiveTab(a => a ?? running[0]!.id)
+    }).catch(() => { /* sessions list is cosmetic at boot; terminals still work */ })
   }, [])
 
   const openTerminal = async (kind: SpawnKind, title: string, cwd?: string) => {
