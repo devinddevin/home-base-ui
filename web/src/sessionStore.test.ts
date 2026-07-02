@@ -78,6 +78,31 @@ describe('sessionStore (S-5)', () => {
     await until(() => (statusOf(id) === 'running' ? true : undefined), 'creation event over SSE')
   })
 
+  it('a removed frame drops the session from the store', async () => {
+    const a = { id: 'a', kind: 'bash', cwd: '/x', status: 'exited' }
+    const b = { id: 'b', kind: 'bash', cwd: '/x', status: 'running' }
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(
+          `event: snapshot\ndata: ${JSON.stringify([a, b])}\n\n` +
+          `event: removed\ndata: ${JSON.stringify({ id: 'a' })}\n\n`,
+        ))
+      },
+    })
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (() => Promise.resolve(new Response(body, { status: 200 }))) as typeof fetch
+    try {
+      store = createSessionStore('http://stubbed')
+      await until(
+        () => (store!.sessions().length === 1 ? true : undefined),
+        'removed frame to prune the snapshot',
+      )
+      expect(store.sessions()[0]!.id).toBe('b')
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
   it('unsubscribed listeners stay silent', async () => {
     store = createSessionStore(base)
     let calls = 0

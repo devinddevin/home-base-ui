@@ -48,6 +48,12 @@
   - Verified by: session exits in-terminal → tree glyph flips without reload;
     frame matches `docs/design/mockups/home-hybrid.html`.
   - Depends on: T-4
+  - Notes (review findings, deferred deliberately): the `idle` glyph renders but
+    no server transition produces `idle` yet — wire idle detection when a story
+    needs it, or at the T-14 spec sweep. Mockup titlebar arrives with T-10's
+    window-controls-overlay (fake window chrome in a browser tab is noise).
+    Activity-bar icons and status-bar guardrails/janitor fields appear as their
+    features land (T-8/T-9/T-13, T-7) — no dead buttons.
 - [ ] **T-6 — Phase detection engine** (M)
   - Covers: S-3
   - Verified by: fixture trees produce all 7 phases per S-3's table;

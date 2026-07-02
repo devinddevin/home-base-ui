@@ -72,10 +72,12 @@ function broadcast(frame: string): void {
   for (const res of eventClients) res.write(frame)
 }
 
+const broadcastSession = (s: Session) => broadcast(`data: ${JSON.stringify(infoOf(s))}\n\n`)
+
 function setStatus(session: Session, status: SessionInfo['status']): void {
   if (session.status === status) return
   session.status = status
-  broadcast(`data: ${JSON.stringify(infoOf(session))}\n\n`)
+  broadcastSession(session)
 }
 
 function sendExit(ws: WebSocket, code: number | null): void {
@@ -111,7 +113,7 @@ sessionsRouter.post('/sessions', (req, res) => {
   }
   sessions.set(session.id, session)
   // The tree renders from the SSE mirror (S-5), so creation must push too.
-  broadcast(`data: ${JSON.stringify(infoOf(session))}\n\n`)
+  broadcastSession(session)
   // One pty subscription per session: the buffer is the source of truth for
   // replay (S-6/S-22); attached sockets get the same bytes live.
   proc.onData(d => {

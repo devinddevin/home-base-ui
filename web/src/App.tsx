@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getProjects, getSessions, spawnSession, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
+import { ProjectActions, ProjectMeta } from './ProjectBits.js'
 import { createSessionStore } from './sessionStore.js'
 import SessionTree, { StatusDot, titleFor } from './SessionTree.js'
 import TerminalView from './TerminalView.js'
@@ -25,13 +26,14 @@ export default function App() {
 
   useEffect(() => {
     getProjects().then(setProjects).catch(e => setError(String(e)))
-    // S-6: a reload reattaches to whatever is still running server-side.
+    // S-6: a reload reattaches to every live pty — waiting/idle included,
+    // they're still running processes (review finding on T-5).
     getSessions().then(list => {
-      const running = list.filter(s => s.status === 'running')
-      if (running.length === 0) return
+      const live = list.filter(s => s.status !== 'exited')
+      if (live.length === 0) return
       setTabs(t => [
         ...t,
-        ...running
+        ...live
           .filter(s => !t.some(x => x.sessionId === s.id))
           .map(s => ({ sessionId: s.id, title: titleFor(s.kind, s.cwd) })),
       ])
@@ -112,11 +114,9 @@ export default function App() {
                       <span className="ph">{p.phase}</span>
                     </div>
                     <div className="meta">
-                      {p.branch ?? 'no git'}{p.dirty ? ' ●' : ''}{p.ahead ? ` · ${p.ahead}↑` : ''}
-                      {p.openIssues != null ? ` · ${p.openIssues} issues` : ' · —'}
+                      <ProjectMeta p={p} issues />
                     </div>
-                    <button onClick={() => spawn('claude', p.path)}>✦ Claude</button>
-                    <button onClick={() => spawn('bash', p.path)}>⬒ Shell</button>
+                    <ProjectActions p={p} onSpawn={spawn} />
                   </div>
                 ))}
               </div>

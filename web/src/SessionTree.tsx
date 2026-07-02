@@ -1,4 +1,5 @@
 import type { ProjectInfo, SessionInfo, SpawnKind } from './api.js'
+import { ProjectActions, ProjectMeta } from './ProjectBits.js'
 
 export const basename = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
 export const titleFor = (kind: SpawnKind, cwd: string) => `${kind} · ${basename(cwd)}`
@@ -42,11 +43,10 @@ export default function SessionTree({ sessions, projects, error, activeTab, onOp
         <div key={p.path} className="tree-item" style={{ cursor: 'default' }}>
           <span className="r1">{p.name}</span>
           <span className="r2">
-            {p.phase} · {p.branch ?? 'no git'}{p.dirty ? ' ●' : ''}{p.ahead ? ` ${p.ahead}↑` : ''}
+            {p.phase} · <ProjectMeta p={p} />
           </span>
           <span className="acts">
-            <button onClick={() => onSpawn('claude', p.path)}>✦ Claude</button>
-            <button onClick={() => onSpawn('bash', p.path)}>⬒ Shell</button>
+            <ProjectActions p={p} onSpawn={onSpawn} />
           </span>
         </div>
       ))}
