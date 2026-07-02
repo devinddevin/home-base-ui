@@ -20,6 +20,18 @@ describe('S-1: server binds loopback only, default port 4321', () => {
     expect(loadConfig({ COCKPIT_PORT: '5321' }).port).toBe(5321)
   })
 
+  it('S-1: startServer rejects cleanly when the port is already in use', async () => {
+    const { server } = await listen()
+    const { port } = server.address() as AddressInfo
+    try {
+      // Must reject via the startServer promise — not crash the process with an
+      // unhandled 'error' event (the ws server re-emits http server errors).
+      await expect(startServer(port)).rejects.toThrow(/EADDRINUSE/)
+    } finally {
+      server.close()
+    }
+  })
+
   it('S-1: started server is bound to 127.0.0.1, never a non-loopback interface', async () => {
     const { base, server } = await listen()
     try {

@@ -75,6 +75,9 @@ sessionsRouter.post('/sessions', (req, res) => {
 
 export function attachPtyServer(server: http.Server): void {
   const wss = new WebSocketServer({ server, path: '/pty' })
+  // ws re-emits the http server's 'error' events on wss; without a listener
+  // that emit throws and kills the process before server error handlers run.
+  wss.on('error', err => console.error(`pty websocket error: ${err.message}`))
   wss.on('connection', (ws, req) => {
     const id = new URL(req.url ?? '', 'http://localhost').searchParams.get('id')
     const session = id ? sessions.get(id) : undefined
