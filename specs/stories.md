@@ -24,7 +24,7 @@
     stays warn until T-14.
 
 ## Milestone 2: durable sessions & status
-- [ ] **T-3 — Durable attach: ring buffer, reattach replay, reconnect backoff** (L)
+- [x] **T-3 — Durable attach: ring buffer, reattach replay, reconnect backoff** (L) — PR #21
   - Covers: S-6, S-22
   - Verified by: hard-refresh keeps a running `top` with ≥5k lines of scrollback;
     server-side WS kill → client backoff + banner + replay of missed output.
