@@ -14,7 +14,7 @@
   - Notes: add eslint flat config (guardrails lists it; none exists). Port
     `config.ts` / `projects.ts`(+tests) / `api.ts` from old cockpit. Day-one lint
     rule: no fs writes outside future `prefs.ts` (keeps S-52 testable).
-- [ ] **T-2 — Session registry v1: spawn whitelist, WS attach, first terminal** (M)
+- [x] **T-2 — Session registry v1: spawn whitelist, WS attach, first terminal** (M) — PR #19
   - Covers: S-24
   - Verified by: terminal echoes input; non-whitelisted kind → 400, nothing spawned;
     guardrails `failMode` flipped to block and CI rejects a red commit.
