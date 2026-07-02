@@ -30,7 +30,9 @@
     server-side WS kill → client backoff + banner + replay of missed output.
   - Depends on: T-2
   - Notes: RISK #1 — prototype the replay→live seam first (no gap/duplicate;
-    chunked xterm write; memory at 10 sessions).
+    chunked xterm write; memory at 10 sessions). Deferred to T-4 (review
+    finding on T-3): exited sessions and their buffers are never freed —
+    lifecycle policy belongs with the status-lifecycle story.
 - [ ] **T-4 — Status lifecycle, hook endpoint, scaffold hook wiring** (M)
   - Covers: S-9, S-25
   - Verified by: hook curl flips a session to `waiting` on the live event stream;
