@@ -1,0 +1,37 @@
+import express from 'express'
+import http from 'node:http'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { CONFIG } from './config.js'
+import { projectsRouter } from './projects.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+export function createServer(): http.Server {
+  const app = express()
+  app.use(express.json())
+  app.get('/api/health', (_req, res) => res.json({ ok: true }))
+  app.use('/api', projectsRouter)
+  app.use(express.static(path.join(__dirname, '..', 'web', 'dist')))
+  return http.createServer(app)
+}
+
+/** S-1: always binds 127.0.0.1 — non-loopback exposure is out of scope by decision. */
+export function startServer(port: number = CONFIG.port): Promise<http.Server> {
+  const server = createServer()
+  return new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(port, '127.0.0.1', () => resolve(server))
+  })
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  startServer().then(s => {
+    const addr = s.address()
+    const port = typeof addr === 'object' && addr ? addr.port : CONFIG.port
+    console.log(`Home Base running at http://localhost:${port}`)
+  }).catch(err => {
+    console.error(`Home Base failed to start: ${err.message}`)
+    process.exit(1)
+  })
+}

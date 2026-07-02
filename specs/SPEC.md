@@ -8,11 +8,14 @@
 >   editing the spec to match its code is the failure mode this file exists to catch.
 
 ## Behaviors (Given / When / Then — observable, one behavior per ID)
-- **S-1** — When the server starts, it listens on `127.0.0.1:4321` only; it never
-  binds a non-loopback interface.
-- **S-2** — When `/api/projects` is requested, every directory in `~/projects` plus
-  `~/home-base` is returned with name, path, git branch, dirty flag, ahead count,
-  open-issue count (nullable), and detected phase.
+- **S-1** — When the server starts, it listens on `127.0.0.1` only (port 4321 by
+  default, `COCKPIT_PORT` override); it never binds a non-loopback interface.
+  <!-- amended 2026-07-02, human-approved: port default made explicit (T-1 review) -->
+- **S-2** — When `/api/projects` is requested, every non-hidden directory in
+  `~/projects` plus `~/home-base` is returned with name, path, git branch, dirty
+  flag, ahead count, open-issue count (nullable), and detected phase; branch and
+  ahead are null for directories that are not git repositories.
+  <!-- amended 2026-07-02, human-approved: non-hidden + git-field nullability (T-1 review) -->
 - **S-3** — Given fixture projects whose `specs/` artifacts are in known states, phase
   detection returns: no `specs/` → `untracked`; template-identical PRD → `idea`;
   filled PRD only → `design`; filled architecture → `spec`; ≥1 `S-n` in SPEC.md →

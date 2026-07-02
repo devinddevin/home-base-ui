@@ -7,6 +7,10 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+  statuses: write
+
 jobs:
   guardrails:
     runs-on: ubuntu-latest
@@ -37,3 +41,15 @@ jobs:
         run: node scripts/run-guardrails.mjs ci
       - name: Spec coverage
         run: node scripts/spec-coverage.mjs
+      # Mirror the outcome to a classic commit status: readable by tokens that
+      # lack checks:read, so local agents can verify CI without extra scopes.
+      - name: Publish commit status
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api "repos/${{ github.repository }}/statuses/$SHA" \
+            -f state="$STATE" -f context="guardrails/ci" \
+            -f description="guardrails $STATE"
