@@ -1,12 +1,12 @@
 import { Router } from 'express'
 import { execFile } from 'node:child_process'
-import { readdir, stat } from 'node:fs/promises'
+import { lstat, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
 import { analyzeArtifacts, analyzeSpecs } from './phase.js'
-import type { CiState, IssueRef, ProjectHome, ProjectInfo } from './types.js'
+import type { CiState, ProjectHome, ProjectInfo, ProjectIssues } from './types.js'
 
 const run = promisify(execFile)
 
@@ -118,19 +118,33 @@ export async function scanHome(dir: string, cfg: Config = CONFIG): Promise<Proje
     }
   })
 
-  let recentIssues: IssueRef[] | null = null
+  let issues: ProjectIssues | null = null
   let ci: CiState | null = null
   if (project.branch !== null) {
     const [issuesOut, statusOut] = await Promise.all([
-      gh(dir, 'issue', 'list', '--json', 'number,title', '--limit', '5'),
+      gh(dir, 'issue', 'list', '--json', 'number,title,labels', '--limit', '30'),
       gh(dir, 'api', `repos/{owner}/{repo}/commits/${encodeURIComponent(project.branch)}/status`),
     ])
-    if (issuesOut !== null) {
-      try { recentIssues = JSON.parse(issuesOut) } catch { /* stays null */ }
-    }
+    issues = pickIssues(issuesOut)
     ci = parseCiStatus(statusOut)
   }
-  return { project, artifacts, ci, recentIssues, commits }
+  return { project, artifacts, ci, issues, commits }
+}
+
+/** S-4 "ready issues": ready = the canonical triage labels from
+ * docs/agents/triage-labels.md. Projects that don't label fall back to the
+ * newest open issues, flagged uncurated so the UI titles the panel honestly. */
+const READY_LABELS = ['ready-for-agent', 'ready-for-human']
+export function pickIssues(out: string | null): ProjectIssues | null {
+  if (out === null) return null
+  try {
+    const all = JSON.parse(out) as { number: number; title: string; labels?: { name: string }[] }[]
+    const ready = all.filter(i => i.labels?.some(l => READY_LABELS.includes(l.name)))
+    return {
+      curated: ready.length > 0,
+      list: (ready.length > 0 ? ready : all).slice(0, 5).map(({ number, title }) => ({ number, title })),
+    }
+  } catch { return null }
 }
 
 export function createProjectsRouter(cfg: Config = CONFIG): Router {
@@ -148,7 +162,11 @@ export function createProjectsRouter(cfg: Config = CONFIG): Router {
       return
     }
     try {
-      if (!(await stat(dir)).isDirectory()) throw new Error('not a directory')
+      // lstat for ~/projects children: a symlink could reach outside the
+      // scanned roots, and /api/projects' dirent scan excludes symlinks too.
+      // homeBase itself is explicit config, so following it is fine.
+      const info = dir === cfg.homeBase ? await stat(dir) : await lstat(dir)
+      if (!info.isDirectory()) throw new Error('not a directory')
     } catch {
       res.status(404).json({ error: 'no such project' })
       return

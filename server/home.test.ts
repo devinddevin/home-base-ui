@@ -4,14 +4,14 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import express from 'express'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import type http from 'node:http'
 import { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import type { Config } from './config.js'
 import { loadConfig } from './config.js'
-import { createProjectsRouter, parseCiStatus, resolveProjectDir, scanHome } from './projects.js'
+import { createProjectsRouter, parseCiStatus, pickIssues, resolveProjectDir, scanHome } from './projects.js'
 
 function git(cwd: string, ...args: string[]) {
   execFileSync('git', args, { cwd, stdio: 'ignore' })
@@ -49,6 +49,11 @@ beforeAll(() => {
   mkdirSync(path.join(projectsDir, 'plain-dir'))
   mkdirSync(path.join(projectsDir, '.hidden'))
 
+  // a symlink pointing outside the scanned roots must never be served
+  const outside = path.join(root, 'outside-repo')
+  initRepo(outside)
+  symlinkSync(outside, path.join(projectsDir, 'leak'))
+
   cfg = { ...loadConfig({}), projectsDir, homeBase }
 })
 
@@ -74,9 +79,9 @@ describe('S-4: scanHome aggregates everything the homepage tab shows', () => {
     }
   })
 
-  it('S-4/S-20: when gh cannot answer, recent issues and CI state are null', async () => {
+  it('S-4/S-20: when gh cannot answer, issues and CI state are null', async () => {
     const h = await scanHome(app, cfg) // no GitHub remote → gh errors
-    expect(h.recentIssues).toBeNull()
+    expect(h.issues).toBeNull()
     expect(h.ci).toBeNull()
   })
 
@@ -85,6 +90,31 @@ describe('S-4: scanHome aggregates everything the homepage tab shows', () => {
     expect(h.artifacts).toBeNull()
     expect(h.project).toMatchObject({ branch: null, dirty: false, phase: 'untracked' })
     expect(h.commits).toEqual([])
+  })
+})
+
+describe('S-4: pickIssues prefers ready-labeled issues (triage-labels.md)', () => {
+  const issue = (number: number, ...labels: string[]) =>
+    ({ number, title: `t${number}`, labels: labels.map(name => ({ name })) })
+
+  it('S-4: ready-for-* labeled issues are the ready set, capped at 5', () => {
+    const all = [issue(1), issue(2, 'ready-for-agent'), issue(3, 'bug'),
+      issue(4, 'ready-for-human'), issue(5), issue(6, 'ready-for-agent'),
+      issue(7, 'ready-for-agent'), issue(8, 'ready-for-agent'), issue(9, 'ready-for-agent')]
+    const picked = pickIssues(JSON.stringify(all))
+    expect(picked?.curated).toBe(true)
+    expect(picked?.list.map(i => i.number)).toEqual([2, 4, 6, 7, 8])
+    expect(picked?.list[0]).toEqual({ number: 2, title: 't2' })
+  })
+
+  it('S-4: no ready labels → newest open issues, marked uncurated', () => {
+    const picked = pickIssues(JSON.stringify([issue(1, 'bug'), issue(2)]))
+    expect(picked).toEqual({ curated: false, list: [{ number: 1, title: 't1' }, { number: 2, title: 't2' }] })
+  })
+
+  it('S-20: gh failure or garbage → null', () => {
+    expect(pickIssues(null)).toBeNull()
+    expect(pickIssues('not json')).toBeNull()
   })
 })
 
@@ -127,6 +157,10 @@ describe('S-4: GET /api/projects/:name serves exactly the scanned roots', () => 
 
       // S-21: untracked project still served
       expect((await fetch(`${base}/api/projects/plain-dir`)).status).toBe(200)
+
+      // a symlink under ~/projects reaches outside the scanned roots → refused,
+      // matching /api/projects, whose dirent scan already excludes symlinks
+      expect((await fetch(`${base}/api/projects/leak`)).status).toBe(404)
 
       expect((await fetch(`${base}/api/projects/.hidden`)).status).toBe(400)
       expect((await fetch(`${base}/api/projects/no-such-project`)).status).toBe(404)

@@ -70,10 +70,12 @@ PTYs. Nothing round-trips through app-private state.
   it — our guardrails workflow mirrors its result into a classic commit status;
   repos without such a mirror show `CI —`, which the chip renders honestly.
   **Rejected:** `gh run list` (needs per-repo workflow-name knowledge, slower).
-- **Homepage "issues" = the 5 newest open issues, no readiness curation** (T-8).
-  **Why:** no triage-label convention is enforced across projects yet; a `ready`
-  label filter would render mostly-empty panels. Revisit if triage labels become
-  universal. The panel is titled "Open issues" so it doesn't promise curation.
+- **Homepage "ready issues" = issues carrying the canonical `ready-for-*` triage
+  labels** (T-8, per docs/agents/triage-labels.md), newest first, capped at 5.
+  Projects that don't label readiness fall back to the newest open issues and
+  the panel is titled "Open issues" so it doesn't promise curation it lacks.
+  **Rejected:** always-newest-open (judge: omits the actually-ready issue), and
+  a hard label filter (mostly-empty panels for unlabeled projects).
 - **`GET /api/projects/:name` keys the homepage by name, not filesystem path**
   (T-8, per the Boundaries list). Name resolution: `home-base` → the home-base
   root, anything else → a non-hidden direct child of `~/projects`; separators

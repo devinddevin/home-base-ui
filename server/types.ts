@@ -36,6 +36,10 @@ export type CiState = 'pass' | 'fail' | 'pending'
 
 export interface IssueRef { number: number; title: string }
 
+/** curated = the ready-for-* triage labels picked the list; false = fallback
+ * to newest open issues (project doesn't label readiness). */
+export interface ProjectIssues { curated: boolean; list: IssueRef[] }
+
 export interface CommitRef { hash: string; subject: string; age: string }
 
 /** Everything the project-homepage tab renders in one response (S-4, S-21). */
@@ -45,9 +49,8 @@ export interface ProjectHome {
   artifacts: ArtifactsInfo | null
   /** null = unknown — gh down, no remote, or no statuses reported yet. */
   ci: CiState | null
-  /** Newest open issues, no readiness curation (architecture.md). null = gh
-   * could not answer (S-20); [] = it answered "none". */
-  recentIssues: IssueRef[] | null
+  /** null = gh could not answer (S-20); empty list = it answered "none". */
+  issues: ProjectIssues | null
   commits: CommitRef[]
 }
 

@@ -12,12 +12,14 @@ interface Props {
   onSpawn: (kind: SpawnKind, cwd: string) => void
 }
 
-const artifactRow = (file: string, state: ArtifactState) =>
-  state === 'missing' ? null : (
-    <span key={file} className={state === 'filled' ? 'ok' : ''}>
-      {file} {state === 'filled' ? '✓' : '…'}
-    </span>
-  )
+// S-4 per-artifact status: filled ✓, template-only …, missing — (still a row;
+// suppressing "missing" would be indistinguishable from "no status")
+const ARTIFACT_MARK: Record<ArtifactState, string> = { filled: '✓', template: '…', missing: '—' }
+const artifactRow = (file: string, state: ArtifactState) => (
+  <span key={file} className={state === 'filled' ? 'ok' : state === 'missing' ? 'muted' : ''}>
+    {file} {ARTIFACT_MARK[state]}
+  </span>
+)
 
 /** S-4: per-phase artifact evidence inside each pipeline segment. */
 function artifactsFor(phase: Phase, h: Home): ReactNode[] {
@@ -62,7 +64,7 @@ export default function ProjectHome({ name, ghConnected, onSpawn }: Props) {
   if (error) return <div className="ph-wrap"><p className="err">{error}</p></div>
   if (!home) return <div className="ph-wrap"><p style={{ color: 'var(--dim)' }}>Scanning…</p></div>
 
-  const { project: p, artifacts, ci, recentIssues, commits } = home
+  const { project: p, artifacts, ci, issues, commits } = home
   const at = phaseIndex(p.phase)
   const action = nextActionFor(p.phase, artifacts?.nextStory ?? null)
   const ciChip = ci ? CI_CHIP[ci] : { text: 'CI —', cls: '' }
@@ -110,11 +112,12 @@ export default function ProjectHome({ name, ghConnected, onSpawn }: Props) {
           <button className="alt" onClick={() => onSpawn('bash', p.path)}>or: open terminal</button>
         </div>
         <div className="ph-col">
-          <div className="k">Open issues</div>
+          {/* curated = ready-for-* triage labels; otherwise honest fallback title */}
+          <div className="k">{issues?.curated ? 'Ready issues' : 'Open issues'}</div>
           {!ghConnected && <div className="ph-row muted">GitHub not connected</div>}
-          {ghConnected && recentIssues === null && <div className="ph-row muted">issues unavailable</div>}
-          {recentIssues !== null && recentIssues.length === 0 && <div className="ph-row muted">none open</div>}
-          {recentIssues?.map(i => (
+          {ghConnected && issues === null && <div className="ph-row muted">issues unavailable</div>}
+          {issues !== null && issues.list.length === 0 && <div className="ph-row muted">none open</div>}
+          {issues?.list.map(i => (
             <div key={i.number} className="ph-row"><span className="id">#{i.number}</span> {i.title}</div>
           ))}
         </div>
