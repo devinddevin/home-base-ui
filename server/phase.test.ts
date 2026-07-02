@@ -25,6 +25,9 @@ _What hurts, for whom, and why now._
 
 ## Shape (one diagram / bullet tree)
 _Top-level components and how data flows between them._
+
+## Tech / stack
+- Stack: \`{{STACK}}\`
 `,
   'SPEC.md': `# Spec — {{PROJECT_NAME}}
 
@@ -48,7 +51,10 @@ function project(name: string, overrides: Record<string, string | null> = {}): s
   for (const [file, tpl] of Object.entries(TPL)) {
     const content = overrides[file] === null ? null : overrides[file] ?? tpl
     if (content !== null)
-      fs.writeFileSync(path.join(dir, 'specs', file), content.replaceAll('{{PROJECT_NAME}}', name))
+      fs.writeFileSync(
+        path.join(dir, 'specs', file),
+        content.replaceAll('{{PROJECT_NAME}}', name).replaceAll('{{STACK}}', 'node-ts'),
+      )
   }
   return dir
 }
@@ -143,5 +149,47 @@ describe('S-3: phase detection over fixture trees', () => {
     expect(await phase(project('sparse', {
       'PRD.md': null, 'architecture.md': null, 'SPEC.md': null, 'stories.md': null,
     }))).toBe('idea')
+  })
+
+  // —— review findings (judge + standards) pinned as regressions ——
+
+  it('an unchecked T-n without a checkbox blocks verify', async () => {
+    expect(await phase(project('p-unboxed', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH, 'SPEC.md': REAL_SPEC,
+      'stories.md': '# Stories\n\n- [x] **T-1 — done**\n- **T-2 — no box, not done**\n',
+    }))).toBe('execute')
+  })
+
+  it('uppercase [X] checkboxes count as checked', async () => {
+    expect(await phase(project('p-upper', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH, 'SPEC.md': REAL_SPEC,
+      'stories.md': '# Stories\n\n- [X] **T-1 — done**\n- [x] **T-2 — done**\n',
+    }))).toBe('verify')
+  })
+
+  it('real titles containing <angle-brackets> still count as real IDs', async () => {
+    expect(await phase(project('p-angle', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH, 'SPEC.md': REAL_SPEC,
+      'stories.md': '# Stories\n\n- [ ] **T-1 — render the <select> dropdown menu**\n',
+    }))).toBe('execute')
+  })
+
+  it('a regular file named specs is untracked, not a phase', async () => {
+    const dir = path.join(root, 'specs-is-a-file')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'specs'), 'not a directory')
+    expect(await phase(dir)).toBe('untracked')
+  })
+
+  it('a fresh scaffold (stack name substituted into backticks) is idea, not design', async () => {
+    // {{STACK}} → `node-ts` is the only diff from the template; must compare equal
+    expect(await phase(project('p-stack'))).toBe('idea')
+  })
+
+  it('drift fallback: filled content with <-> arrows and `backticks` still reads as filled', async () => {
+    const gone = path.join(root, 'no-such-templates')
+    expect(await detectPhase(
+      project('drift-arch', { 'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH }), gone,
+    )).toBe('spec')
   })
 })

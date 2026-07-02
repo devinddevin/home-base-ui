@@ -2,7 +2,7 @@
  * phase whose evidence exists wins). "Filled" means the file meaningfully
  * differs from its scaffold template; when the template can't be read
  * (drift, moved home-base), fall back to the placeholder idiom — unfilled
- * template bodies are _italic_ or carry <angle-bracket> tokens. */
+ * template bodies are _italic_ or a lone <angle-bracket> token. */
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Phase } from './types.js'
@@ -11,26 +11,55 @@ const read = async (p: string): Promise<string | null> => {
   try { return await fs.readFile(p, 'utf8') } catch { return null }
 }
 
-/** Normalize away what new-project.sh substitutes, so a scaffold compares
- * equal to its template regardless of project name or stack. */
+/** Normalize away what new-project.sh substitutes so a scaffold compares
+ * equal to its template regardless of project name or stack. '@' is an
+ * arbitrary sentinel; both sides get the identical treatment, so a literal
+ * '@' in content stays symmetric. Backticked tokens must collapse on BOTH
+ * sides: the template holds `{{STACK}}`, the scaffold holds `node-ts`. */
 const normalize = (text: string, name: string): string =>
   text
     .replaceAll('{{PROJECT_NAME}}', '@')
     .replaceAll('{{STACK}}', '@')
     .replaceAll(name, '@')
-    .replace(/`[a-z-]+`/g, '@') // stack name lands inside backticks in some templates
+    .replace(/`[^`\n]*`/g, '@')
     .trim()
 
-const isPlaceholderLine = (line: string): boolean =>
-  /_[^_]+_\.?\s*$/.test(line.trim()) || /<[^>]+>/.test(line)
+/** Spec/story ID bullet: optional list marker, optional checkbox, bold ID.
+ * Captures: [1] checkbox char (undefined = no checkbox), [2] ID kind,
+ * [3] the rest of the line (title/body). */
+const ID_LINE = /^(?:[-*]|\d+\.)\s*(?:\[([ xX])\]\s*)?\*\*([ST])-\d+(?:\*\*)?\s*(?:[—–-]+\s*)?(.*)$/
 
-/** Content lines that carry real (non-scaffold) information. */
+/** Template examples keep the placeholder idiom: an _italic_ body, or a
+ * title that is a single <token> (`**T-1 — <title>**`). A real title that
+ * merely mentions <angle-brackets> is not a placeholder. */
+const isPlaceholderBody = (rest: string): boolean => {
+  const body = rest.replace(/\*\*\s*$/, '').trim()
+  return /^_.*_\.?$/.test(body) || /^<[^>]+>$/.test(body)
+}
+
+interface IdLine { checked: boolean | null }
+
+const realIdLines = (text: string | null, kind: 'S' | 'T'): IdLine[] => {
+  const out: IdLine[] = []
+  for (const raw of (text ?? '').split('\n')) {
+    const m = raw.trim().match(ID_LINE)
+    if (!m || m[2] !== kind || isPlaceholderBody(m[3] ?? '')) continue
+    out.push({ checked: m[1] === undefined ? null : m[1].toLowerCase() === 'x' })
+  }
+  return out
+}
+
+/** Drift fallback only: any content line that isn't heading/quote scaffold,
+ * an _italic_ placeholder body, or a bare "Label: `token`" scaffold bullet
+ * counts as real. Best-effort — template prose without placeholder markers
+ * reads as filled, which skews early phases optimistic (see architecture.md). */
 const filledByMarkers = (text: string): boolean =>
   text.split('\n').some(l => {
-    const t = l.trim()
+    const t = l.trim().replace(/`[^`\n]*`/g, '@')
     if (t === '' || t.startsWith('#') || t.startsWith('>')) return false
-    if (/^##?#?\s/.test(t)) return false
-    return !isPlaceholderLine(t)
+    if (/_[^_]+_\.?\s*$/.test(t)) return false
+    if (/^[-*]?\s*(\*\*)?[\w /&]+:?(\*\*)?:?\s*@$/.test(t)) return false
+    return true
   })
 
 async function isFilled(text: string | null, templatePath: string, name: string): Promise<boolean> {
@@ -40,17 +69,11 @@ async function isFilled(text: string | null, templatePath: string, name: string)
   return filledByMarkers(text)
 }
 
-/** Real spec/story IDs: bullet lines carrying the ID whose body isn't a
- * template example (template examples keep the placeholder idiom). */
-const realIdLines = (text: string | null, kind: 'S' | 'T'): string[] =>
-  (text ?? '')
-    .split('\n')
-    .filter(l => new RegExp(`^- (\\[[ x]\\] )?\\*\\*${kind}-\\d+`).test(l.trim()))
-    .filter(l => !isPlaceholderLine(l))
-
 export async function detectPhase(dir: string, templatesSpecsDir: string): Promise<Phase> {
   const specs = path.join(dir, 'specs')
-  try { await fs.access(specs) } catch { return 'untracked' }
+  try {
+    if (!(await fs.stat(specs)).isDirectory()) return 'untracked'
+  } catch { return 'untracked' }
 
   const name = path.basename(dir)
   const [prd, arch, spec, stories] = await Promise.all([
@@ -61,11 +84,9 @@ export async function detectPhase(dir: string, templatesSpecsDir: string): Promi
   ])
 
   const storyLines = realIdLines(stories, 'T')
-  if (storyLines.length > 0) {
-    const boxed = storyLines.filter(l => /^- \[[ x]\]/.test(l.trim()))
-    if (boxed.length > 0 && boxed.every(l => l.trim().startsWith('- [x]'))) return 'verify'
-    return 'execute'
-  }
+  if (storyLines.length > 0)
+    // S-3: "all T-n checked" — a real T-n without a checkbox is not checked
+    return storyLines.every(l => l.checked === true) ? 'verify' : 'execute'
   if (realIdLines(spec, 'S').length > 0) return 'plan'
   if (await isFilled(arch, path.join(templatesSpecsDir, 'architecture.md'), name)) return 'spec'
   if (await isFilled(prd, path.join(templatesSpecsDir, 'PRD.md'), name)) return 'design'

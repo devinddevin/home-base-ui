@@ -59,6 +59,10 @@ PTYs. Nothing round-trips through app-private state.
   to marker detection instead of misclassifying. **Rejected:** byte-identical
   compare (scaffolder substitutes `{{PROJECT_NAME}}`/`{{STACK}}`), and counting
   raw `S-n`/`T-n` regex hits (template examples would read as `plan`/`execute`).
+  Known residual: the marker fallback (used only when the templates dir is
+  unreadable) reads template prose without placeholder markers as filled, so
+  a fresh scaffold can skew optimistic (`spec` instead of `idea`) in that
+  degraded mode; the primary template-compare path classifies it correctly.
 - **Plain xterm panes for agent sessions** (no Warp-style block model). **Why:**
   research found block UIs glitch on streaming agent CLIs; blocks add no value here.
 
