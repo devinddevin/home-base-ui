@@ -52,6 +52,17 @@ PTYs. Nothing round-trips through app-private state.
   Fallback heuristic can come later. **Rejected:** ANSI/prompt sniffing as primary.
 - **Phase from artifacts, not a status field.** **Why:** no second brain; specs/ is
   already ground truth. **Rejected:** phase stored in prefs or GitHub labels.
+- **"Filled" = differs from scaffold template (names normalized); placeholder-marker
+  fallback when templates are unreadable** (T-6, RISK #2). Template bodies keep a
+  consistent idiom — `_italic_` stubs and `<angle-bracket>` tokens — so template
+  S-1/T-1 examples never count as real IDs, and drifted/missing templates degrade
+  to marker detection instead of misclassifying. **Rejected:** byte-identical
+  compare (scaffolder substitutes `{{PROJECT_NAME}}`/`{{STACK}}`), and counting
+  raw `S-n`/`T-n` regex hits (template examples would read as `plan`/`execute`).
+  Known residual: the marker fallback (used only when the templates dir is
+  unreadable) reads template prose without placeholder markers as filled, so
+  a fresh scaffold can skew optimistic (`spec` instead of `idea`) in that
+  degraded mode; the primary template-compare path classifies it correctly.
 - **Plain xterm panes for agent sessions** (no Warp-style block model). **Why:**
   research found block UIs glitch on streaming agent CLIs; blocks add no value here.
 

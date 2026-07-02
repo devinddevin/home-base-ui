@@ -1,0 +1,96 @@
+/** S-3 phase detection: read specs/ artifacts, classify bottom-up (latest
+ * phase whose evidence exists wins). "Filled" means the file meaningfully
+ * differs from its scaffold template; when the template can't be read
+ * (drift, moved home-base), fall back to the placeholder idiom — unfilled
+ * template bodies are _italic_ or a lone <angle-bracket> token. */
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import type { Phase } from './types.js'
+
+const read = async (p: string): Promise<string | null> => {
+  try { return await fs.readFile(p, 'utf8') } catch { return null }
+}
+
+/** Normalize away what new-project.sh substitutes so a scaffold compares
+ * equal to its template regardless of project name or stack. '@' is an
+ * arbitrary sentinel; both sides get the identical treatment, so a literal
+ * '@' in content stays symmetric. Backticked tokens must collapse on BOTH
+ * sides: the template holds `{{STACK}}`, the scaffold holds `node-ts`. */
+const normalize = (text: string, name: string): string =>
+  text
+    .replaceAll('{{PROJECT_NAME}}', '@')
+    .replaceAll('{{STACK}}', '@')
+    .replaceAll(name, '@')
+    .replace(/`[^`\n]*`/g, '@')
+    .trim()
+
+/** Spec/story ID entry: a list item (dash/star/ordered), optional checkbox,
+ * then the ID — bold is the template idiom but not required. Bare non-list
+ * mentions stay excluded (see architecture.md: raw ID hits rejected).
+ * Captures: [1] checkbox char (undefined = no checkbox), [2] ID kind,
+ * [3] the rest of the line (title/body). */
+const ID_LINE = /^(?:[-*]|\d+\.)\s*(?:\[([ xX])\]\s*)?(?:\*\*)?([ST])-\d+(?:\*\*)?\s*(?:[—–-]+\s*)?(.*)$/
+
+/** Template examples keep the placeholder idiom: an _italic_ body, or a
+ * title that is a single <token> (`**T-1 — <title>**`). A real title that
+ * merely mentions <angle-brackets> is not a placeholder. */
+const isPlaceholderBody = (rest: string): boolean => {
+  const body = rest.replace(/\*\*\s*$/, '').trim()
+  return /^_.*_\.?$/.test(body) || /^<[^>]+>$/.test(body)
+}
+
+interface IdLine { checked: boolean | null }
+
+const realIdLines = (text: string | null, kind: 'S' | 'T'): IdLine[] => {
+  const out: IdLine[] = []
+  for (const raw of (text ?? '').split('\n')) {
+    const m = raw.trim().match(ID_LINE)
+    if (!m || m[2] !== kind || isPlaceholderBody(m[3] ?? '')) continue
+    out.push({ checked: m[1] === undefined ? null : m[1].toLowerCase() === 'x' })
+  }
+  return out
+}
+
+/** Drift fallback only: any content line that isn't heading/quote scaffold,
+ * an _italic_ placeholder body, or a bare "Label: `token`" scaffold bullet
+ * counts as real. Best-effort — template prose without placeholder markers
+ * reads as filled, which skews early phases optimistic (see architecture.md). */
+const filledByMarkers = (text: string): boolean =>
+  text.split('\n').some(l => {
+    const t = l.trim().replace(/`[^`\n]*`/g, '@')
+    if (t === '' || t.startsWith('#') || t.startsWith('>')) return false
+    if (/_[^_]+_\.?\s*$/.test(t)) return false
+    if (/^[-*]?\s*(\*\*)?[\w /&]+:?(\*\*)?:?\s*@$/.test(t)) return false
+    return true
+  })
+
+async function isFilled(text: string | null, templatePath: string, name: string): Promise<boolean> {
+  if (text === null) return false
+  const tpl = await read(templatePath)
+  if (tpl !== null) return normalize(text, name) !== normalize(tpl, name)
+  return filledByMarkers(text)
+}
+
+export async function detectPhase(dir: string, templatesSpecsDir: string): Promise<Phase> {
+  const specs = path.join(dir, 'specs')
+  try {
+    if (!(await fs.stat(specs)).isDirectory()) return 'untracked'
+  } catch { return 'untracked' }
+
+  const name = path.basename(dir)
+  const [prd, arch, spec, stories] = await Promise.all([
+    read(path.join(specs, 'PRD.md')),
+    read(path.join(specs, 'architecture.md')),
+    read(path.join(specs, 'SPEC.md')),
+    read(path.join(specs, 'stories.md')),
+  ])
+
+  const storyLines = realIdLines(stories, 'T')
+  if (storyLines.length > 0)
+    // S-3: "all T-n checked" — a real T-n without a checkbox is not checked
+    return storyLines.every(l => l.checked === true) ? 'verify' : 'execute'
+  if (realIdLines(spec, 'S').length > 0) return 'plan'
+  if (await isFilled(arch, path.join(templatesSpecsDir, 'architecture.md'), name)) return 'spec'
+  if (await isFilled(prd, path.join(templatesSpecsDir, 'PRD.md'), name)) return 'design'
+  return 'idea'
+}
