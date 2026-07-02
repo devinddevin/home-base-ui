@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Response } from 'express'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import type http from 'node:http'
@@ -61,6 +61,19 @@ interface Session {
 const sessions = new Map<string, Session>()
 
 const REPLAY_CHUNK = 256 * 1024
+const EXITED_RETAIN = 20
+
+// S-5/S-8 ride on this channel — status changes push here, nobody polls.
+const eventClients = new Set<Response>()
+
+const infoOf = ({ id, kind, cwd, status }: Session): SessionInfo => ({ id, kind, cwd, status })
+
+function setStatus(session: Session, status: SessionInfo['status']): void {
+  if (session.status === status) return
+  session.status = status
+  const frame = `data: ${JSON.stringify(infoOf(session))}\n\n`
+  for (const res of eventClients) res.write(frame)
+}
 
 function sendExit(ws: WebSocket, code: number | null): void {
   if (ws.readyState !== WebSocket.OPEN) return
@@ -69,7 +82,7 @@ function sendExit(ws: WebSocket, code: number | null): void {
 }
 
 export function listSessions(): SessionInfo[] {
-  return [...sessions.values()].map(({ id, kind, cwd, status }) => ({ id, kind, cwd, status }))
+  return [...sessions.values()].map(infoOf)
 }
 
 export const sessionsRouter = Router()
@@ -102,11 +115,58 @@ sessionsRouter.post('/sessions', (req, res) => {
     for (const ws of session.sockets) if (ws.readyState === WebSocket.OPEN) ws.send(b)
   })
   proc.onExit(({ exitCode }) => {
-    session.status = 'exited'
     session.exitCode = exitCode
+    setStatus(session, 'exited')
     for (const ws of session.sockets) sendExit(ws, exitCode)
+    // Lifecycle policy (deferred here from T-3): keep recent exited sessions
+    // for scrollback, drop the oldest beyond the cap so buffers are freed.
+    const exited = [...sessions.values()].filter(s => s.status === 'exited')
+    for (const old of exited.slice(0, Math.max(0, exited.length - EXITED_RETAIN)))
+      sessions.delete(old.id)
   })
   res.status(201).json({ id: session.id, kind: session.kind, cwd: session.cwd, status: session.status })
+})
+
+/** Live session-event stream (SSE): a snapshot on connect, then every status change. */
+sessionsRouter.get('/sessions/events', (req, res) => {
+  res.writeHead(200, {
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache',
+    connection: 'keep-alive',
+  })
+  res.write(`event: snapshot\ndata: ${JSON.stringify(listSessions())}\n\n`)
+  eventClients.add(res)
+  const drop = () => eventClients.delete(res)
+  req.on('close', drop)
+  res.on('error', drop) // a write racing a client abort must not crash the server
+})
+
+/** The sessions a Notification for `cwd` should flip: claude sessions there
+ * when any exist, otherwise every running session there (claude may have been
+ * launched by hand inside a tracked bash terminal). */
+export function hookTargets<S extends Pick<Session, 'cwd' | 'status' | 'kind'>>(
+  all: Iterable<S>, cwd: string,
+): S[] {
+  const running = [...all].filter(s => s.cwd === cwd && s.status === 'running')
+  const claude = running.filter(s => s.kind === 'claude')
+  return claude.length > 0 ? claude : running
+}
+
+/** Claude Code Notification hook lands here; payload carries the session's cwd.
+ * Matching is realpath-based — session cwds are stored realpath'd. */
+sessionsRouter.post('/hooks/claude', (req, res) => {
+  let cwd: string | null = null
+  if (req.body?.hook_event_name === 'Notification' && typeof req.body?.cwd === 'string') {
+    try { cwd = fs.realpathSync(path.resolve(req.body.cwd)) } catch { /* stays null */ }
+  }
+  const matches = cwd ? hookTargets(sessions.values(), cwd) : []
+  if (matches.length === 0) {
+    // S-25: accepted, logged, nothing changes
+    console.log(`hook: no running session for cwd ${req.body?.cwd ?? '(none)'}`)
+    return res.status(204).end()
+  }
+  for (const s of matches) setStatus(s, 'waiting')
+  res.json({ updated: matches.length })
 })
 
 export function attachPtyServer(server: http.Server): void {
@@ -142,10 +202,13 @@ export function attachPtyServer(server: http.Server): void {
     ws.on('message', raw => {
       let msg: { type?: string; data?: string; cols?: number; rows?: number }
       try { msg = JSON.parse(raw.toString()) } catch { return }
-      // Only a dead pty rejects input — future non-running states (waiting,
-      // idle: S-9/T-4) must still accept keystrokes.
+      // Only a dead pty rejects input — waiting/idle still accept keystrokes.
       if (session.status === 'exited') return
-      if (msg.type === 'input' && typeof msg.data === 'string') session.proc.write(msg.data)
+      if (msg.type === 'input' && typeof msg.data === 'string') {
+        // S-9: answering a waiting session puts it back to work
+        if (session.status === 'waiting') setStatus(session, 'running')
+        session.proc.write(msg.data)
+      }
       else if (msg.type === 'resize' && msg.cols && msg.rows && msg.cols > 0 && msg.rows > 0)
         session.proc.resize(msg.cols, msg.rows)
     })
