@@ -1,12 +1,12 @@
 import { Router } from 'express'
 import { execFile } from 'node:child_process'
-import { readdir } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
-import { analyzeSpecs } from './phase.js'
-import type { ProjectInfo } from './types.js'
+import { analyzeArtifacts, analyzeSpecs } from './phase.js'
+import type { CiState, IssueRef, ProjectHome, ProjectInfo } from './types.js'
 
 const run = promisify(execFile)
 
@@ -76,10 +76,86 @@ export async function ghConnected(bin = 'gh'): Promise<boolean> {
   }
 }
 
-export const projectsRouter = Router()
-projectsRouter.get('/projects', async (_req, res) => {
-  res.json(await scanAll())
-})
-projectsRouter.get('/gh', async (_req, res) => {
-  res.json({ connected: await ghConnected() })
-})
+/** GitHub combined-status → CI chip state; null = nothing to show. Coupling:
+ * this is the legacy statuses API — our guardrails workflow mirrors its job
+ * result into a classic commit status; repos without such a mirror stay null
+ * (architecture.md: CI signal). */
+export function parseCiStatus(out: string | null): CiState | null {
+  if (out === null) return null
+  try {
+    const { state, total_count } = JSON.parse(out) as { state?: string; total_count?: number }
+    if (!total_count) return null
+    if (state === 'success') return 'pass'
+    if (state === 'failure' || state === 'error') return 'fail'
+    if (state === 'pending') return 'pending'
+    return null
+  } catch { return null }
+}
+
+/** S-4: `GET /api/projects/:name` keys by project name (architecture.md:
+ * Boundaries). home-base wins a name collision with ~/projects/<same> —
+ * scanAll lists it first for the same reason. Rejecting separators and
+ * dot-prefixes keeps a crafted :name from escaping the scanned roots. */
+export function resolveProjectDir(name: string, cfg: Config = CONFIG): string | null {
+  if (!/^[^./\\][^/\\]*$/.test(name)) return null
+  if (name === path.basename(cfg.homeBase)) return cfg.homeBase
+  return path.join(cfg.projectsDir, name)
+}
+
+export async function scanHome(dir: string, cfg: Config = CONFIG): Promise<ProjectHome> {
+  const [project, artifacts, logOut] = await Promise.all([
+    scanProject(dir, cfg),
+    analyzeArtifacts(dir, path.join(cfg.homeBase, 'templates', 'specs')),
+    // %x1f can technically appear inside a subject; the parse below rejoins.
+    git(dir, 'log', '-8', '--format=%h\x1f%s\x1f%cr'),
+  ])
+  const commits = (logOut ?? '').split('\n').filter(Boolean).map(l => {
+    const parts = l.split('\x1f')
+    return {
+      hash: parts[0] ?? '',
+      subject: parts.slice(1, -1).join('\x1f'),
+      age: parts.at(-1) ?? '',
+    }
+  })
+
+  let recentIssues: IssueRef[] | null = null
+  let ci: CiState | null = null
+  if (project.branch !== null) {
+    const [issuesOut, statusOut] = await Promise.all([
+      gh(dir, 'issue', 'list', '--json', 'number,title', '--limit', '5'),
+      gh(dir, 'api', `repos/{owner}/{repo}/commits/${encodeURIComponent(project.branch)}/status`),
+    ])
+    if (issuesOut !== null) {
+      try { recentIssues = JSON.parse(issuesOut) } catch { /* stays null */ }
+    }
+    ci = parseCiStatus(statusOut)
+  }
+  return { project, artifacts, ci, recentIssues, commits }
+}
+
+export function createProjectsRouter(cfg: Config = CONFIG): Router {
+  const router = Router()
+  router.get('/projects', async (_req, res) => {
+    res.json(await scanAll(cfg))
+  })
+  router.get('/gh', async (_req, res) => {
+    res.json({ connected: await ghConnected() })
+  })
+  router.get('/projects/:name', async (req, res) => {
+    const dir = resolveProjectDir(req.params.name, cfg)
+    if (dir === null) {
+      res.status(400).json({ error: 'invalid project name' })
+      return
+    }
+    try {
+      if (!(await stat(dir)).isDirectory()) throw new Error('not a directory')
+    } catch {
+      res.status(404).json({ error: 'no such project' })
+      return
+    }
+    res.json(await scanHome(dir, cfg))
+  })
+  return router
+}
+
+export const projectsRouter = createProjectsRouter()

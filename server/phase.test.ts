@@ -257,7 +257,7 @@ describe('analyzeArtifacts: per-artifact status for the project homepage (T-8)',
       'stories.md': REAL_STORIES(false),
     }), templates)
     expect(a?.stories).toBe('filled')
-    expect(a?.nextStory).toBe('T-1 — loopback server')
+    expect(a?.nextStory).toEqual({ id: 'T-1', title: 'loopback server' })
   })
 
   it('S-4: every story checked → no next story', async () => {

@@ -2,7 +2,7 @@ import type { ProjectHome, ProjectInfo, SessionInfo, SpawnKind } from '../../ser
 
 export type {
   ArtifactsInfo, ArtifactState, CiState, CommitRef, IssueRef,
-  Phase, ProjectHome, ProjectInfo, SessionInfo, SpawnKind,
+  Phase, ProjectHome, ProjectInfo, SessionInfo, SpawnKind, StoryRef,
 } from '../../server/types.js'
 export { PHASES } from '../../server/types.js'
 
@@ -15,8 +15,8 @@ async function get<T>(url: string): Promise<T> {
 export const getProjects = () => get<ProjectInfo[]>('/api/projects')
 export const getSessions = () => get<SessionInfo[]>('/api/sessions')
 export const getGhStatus = () => get<{ connected: boolean }>('/api/gh')
-export const getProjectHome = (path: string) =>
-  get<ProjectHome>(`/api/projects/home?path=${encodeURIComponent(path)}`)
+export const getProjectHome = (name: string) =>
+  get<ProjectHome>(`/api/projects/${encodeURIComponent(name)}`)
 
 export async function spawnSession(kind: SpawnKind, cwd?: string): Promise<SessionInfo> {
   const res = await fetch('/api/sessions', {

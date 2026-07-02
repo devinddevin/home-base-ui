@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Config } from './config.js'
 import { loadConfig } from './config.js'
-import { createHomeRouter, homePathJail, parseCiStatus, scanHome } from './home.js'
+import { createProjectsRouter, parseCiStatus, resolveProjectDir, scanHome } from './projects.js'
 
 function git(cwd: string, ...args: string[]) {
   execFileSync('git', args, { cwd, stdio: 'ignore' })
@@ -58,7 +58,9 @@ describe('S-4: scanHome aggregates everything the homepage tab shows', () => {
     expect(h.project).toMatchObject({
       name: 'app', branch: 'main', phase: 'execute', storiesDone: 1, storiesTotal: 2,
     })
-    expect(h.artifacts).toMatchObject({ stories: 'filled', nextStory: 'T-2 — pending story' })
+    expect(h.artifacts).toMatchObject({
+      stories: 'filled', nextStory: { id: 'T-2', title: 'pending story' },
+    })
   })
 
   it('S-4: recent commits come from git log, newest first', async () => {
@@ -72,9 +74,9 @@ describe('S-4: scanHome aggregates everything the homepage tab shows', () => {
     }
   })
 
-  it('S-4/S-20: when gh cannot answer, ready issues and CI state are null', async () => {
+  it('S-4/S-20: when gh cannot answer, recent issues and CI state are null', async () => {
     const h = await scanHome(app, cfg) // no GitHub remote → gh errors
-    expect(h.readyIssues).toBeNull()
+    expect(h.recentIssues).toBeNull()
     expect(h.ci).toBeNull()
   })
 
@@ -101,33 +103,37 @@ describe('S-4: parseCiStatus maps the combined-status payload to a chip state', 
   })
 })
 
-describe('S-4: the endpoint only serves scanned roots (homeBase + projects children)', () => {
-  it('S-4: jail admits home-base and direct project children, nothing else', () => {
-    expect(homePathJail(cfg.homeBase, cfg)).toBe(cfg.homeBase)
-    expect(homePathJail(app, cfg)).toBe(app)
-    expect(homePathJail(path.join(cfg.projectsDir, 'app', '..', 'app'), cfg)).toBe(app)
-    expect(homePathJail('/etc', cfg)).toBeNull()
-    expect(homePathJail(cfg.projectsDir, cfg)).toBeNull()
-    expect(homePathJail(path.join(cfg.projectsDir, 'app', 'specs'), cfg)).toBeNull()
-    expect(homePathJail(path.join(cfg.projectsDir, '.hidden'), cfg)).toBeNull()
-    expect(homePathJail(path.join(cfg.projectsDir, '..'), cfg)).toBeNull()
+describe('S-4: GET /api/projects/:name serves exactly the scanned roots', () => {
+  it('S-4: name resolution — home-base, project children; separators/hidden rejected', () => {
+    expect(resolveProjectDir('home-base', cfg)).toBe(cfg.homeBase)
+    expect(resolveProjectDir('app', cfg)).toBe(app)
+    expect(resolveProjectDir('..', cfg)).toBeNull()
+    expect(resolveProjectDir('.hidden', cfg)).toBeNull()
+    expect(resolveProjectDir('a/b', cfg)).toBeNull()
+    expect(resolveProjectDir('a\\b', cfg)).toBeNull()
+    expect(resolveProjectDir('', cfg)).toBeNull()
   })
 
-  it('S-4/S-21: GET /api/projects/home serves a jailed path, 400s the rest', async () => {
-    const server: http.Server = express().use('/api', createHomeRouter(cfg)).listen(0, '127.0.0.1')
+  it('S-4/S-21: the route answers 200 for real projects, 400/404 otherwise', async () => {
+    const server: http.Server = express().use('/api', createProjectsRouter(cfg)).listen(0, '127.0.0.1')
     await new Promise(r => server.once('listening', r))
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     try {
-      const ok = await fetch(`${base}/api/projects/home?path=${encodeURIComponent(app)}`)
+      const ok = await fetch(`${base}/api/projects/app`)
       expect(ok.status).toBe(200)
       const h = await ok.json()
       expect(h.project.name).toBe('app')
-      expect(h.artifacts.nextStory).toBe('T-2 — pending story')
+      expect(h.artifacts.nextStory).toEqual({ id: 'T-2', title: 'pending story' })
 
-      expect((await fetch(`${base}/api/projects/home?path=/etc`)).status).toBe(400)
-      expect((await fetch(`${base}/api/projects/home`)).status).toBe(400)
-      const gone = path.join(cfg.projectsDir, 'no-such-project')
-      expect((await fetch(`${base}/api/projects/home?path=${encodeURIComponent(gone)}`)).status).toBe(404)
+      // S-21: untracked project still served
+      expect((await fetch(`${base}/api/projects/plain-dir`)).status).toBe(200)
+
+      expect((await fetch(`${base}/api/projects/.hidden`)).status).toBe(400)
+      expect((await fetch(`${base}/api/projects/no-such-project`)).status).toBe(404)
+      // a crafted name must not escape the scanned roots — percent-encoded so
+      // the client can't normalize the traversal away. Express 5 may reject the
+      // dotted segment before the handler (404); either way it is never served.
+      expect((await fetch(`${base}/api/projects/%2e%2e`)).status).toBeGreaterThanOrEqual(400)
     } finally {
       server.close()
     }

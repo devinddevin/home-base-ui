@@ -1,5 +1,5 @@
 import type { ProjectInfo, SessionInfo, SpawnKind } from './api.js'
-import { ProjectActions, ProjectMeta } from './ProjectBits.js'
+import { ProjectActions, ProjectMeta, projectTabId } from './ProjectBits.js'
 
 export const basename = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
 export const titleFor = (kind: SpawnKind, cwd: string) => `${kind} · ${basename(cwd)}`
@@ -42,7 +42,7 @@ export default function SessionTree({ sessions, projects, error, activeTab, onOp
       {!projects && !error && <p style={{ color: 'var(--dim)' }}>Scanning…</p>}
       {projects?.map(p => (
         // S-4: clicking a project opens its homepage tab
-        <div key={p.path} className={`tree-item${activeTab === `proj:${p.path}` ? ' on' : ''}`}
+        <div key={p.path} className={`tree-item${activeTab === projectTabId(p.path) ? ' on' : ''}`}
           data-project={p.name} onClick={() => onOpenProject(p)}>
           <span className="r1">{p.name}</span>
           <span className="r2">

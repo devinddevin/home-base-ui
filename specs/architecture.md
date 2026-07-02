@@ -65,6 +65,20 @@ PTYs. Nothing round-trips through app-private state.
   degraded mode; the primary template-compare path classifies it correctly.
 - **Plain xterm panes for agent sessions** (no Warp-style block model). **Why:**
   research found block UIs glitch on streaming agent CLIs; blocks add no value here.
+- **Homepage CI signal = GitHub combined-status API** (T-8). **Why:** one cheap
+  call keyed off the current branch. Coupling: Actions check runs do NOT populate
+  it — our guardrails workflow mirrors its result into a classic commit status;
+  repos without such a mirror show `CI —`, which the chip renders honestly.
+  **Rejected:** `gh run list` (needs per-repo workflow-name knowledge, slower).
+- **Homepage "issues" = the 5 newest open issues, no readiness curation** (T-8).
+  **Why:** no triage-label convention is enforced across projects yet; a `ready`
+  label filter would render mostly-empty panels. Revisit if triage labels become
+  universal. The panel is titled "Open issues" so it doesn't promise curation.
+- **`GET /api/projects/:name` keys the homepage by name, not filesystem path**
+  (T-8, per the Boundaries list). Name resolution: `home-base` → the home-base
+  root, anything else → a non-hidden direct child of `~/projects`; separators
+  and dot-prefixes rejected, so the route cannot read outside the scanned roots.
+  **Rejected:** `?path=` + a path jail (second way to spell an existing boundary).
 
 ## Tech / stack
 - Stack: `node-ts`. Server: express, ws, node-pty (same deps as old cockpit — all

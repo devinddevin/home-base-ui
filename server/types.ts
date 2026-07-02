@@ -18,6 +18,8 @@ export interface SessionInfo {
 
 export type ArtifactState = 'filled' | 'template' | 'missing'
 
+export interface StoryRef { id: string; title: string }
+
 /** Per-artifact specs/ status for the homepage pipeline (S-4). */
 export interface ArtifactsInfo {
   prd: ArtifactState
@@ -26,8 +28,8 @@ export interface ArtifactsInfo {
   spec: ArtifactState
   stories: ArtifactState
   specCount: number
-  /** First unchecked real story, "T-n — title"; null when none remain. */
-  nextStory: string | null
+  /** First unchecked real story; null when none remain. */
+  nextStory: StoryRef | null
 }
 
 export type CiState = 'pass' | 'fail' | 'pending'
@@ -43,8 +45,9 @@ export interface ProjectHome {
   artifacts: ArtifactsInfo | null
   /** null = unknown — gh down, no remote, or no statuses reported yet. */
   ci: CiState | null
-  /** null = gh could not answer (S-20); [] = it answered "none". */
-  readyIssues: IssueRef[] | null
+  /** Newest open issues, no readiness curation (architecture.md). null = gh
+   * could not answer (S-20); [] = it answered "none". */
+  recentIssues: IssueRef[] | null
   commits: CommitRef[]
 }
 

@@ -154,6 +154,6 @@ export async function analyzeArtifacts(
     spec: idState(spec, specLines),
     stories: idState(stories, storyLines),
     specCount: specLines.length,
-    nextStory: next ? (next.title ? `${next.id} — ${next.title}` : next.id) : null,
+    nextStory: next ? { id: next.id, title: next.title } : null,
   }
 }

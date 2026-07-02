@@ -138,6 +138,8 @@
 .ph-art span.ok { color: #57b585; }
 .ph-untracked { flex: 1; border-color: #4d3f14; box-shadow: 0 0 14px #ffd16622; background: #1d1810; }
 .ph-untracked .t { color: #c9a86a; }
+.ph-untracked .scaffold { margin-top: 8px; background: var(--warn); color: #221a02; font-weight: 700;
+  border-radius: 7px; padding: 4px 12px; font-size: 10.5px; border: none; cursor: pointer; }
 .ph-next { display: flex; gap: 12px; align-items: stretch; }
 .ph-cta { flex: 1; background: linear-gradient(135deg, #274bff22, #4f8cff18); border: 1px solid #33518f;
   border-radius: 10px; padding: 11px 14px; }

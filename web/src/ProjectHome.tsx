@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   getProjectHome, PHASES,
-  type ArtifactState, type Phase, type ProjectHome as Home, type SpawnKind,
+  type ArtifactState, type CiState, type Phase, type ProjectHome as Home, type SpawnKind,
 } from './api.js'
 import { nextActionFor } from './nextAction.js'
-import { ProjectMeta } from './ProjectBits.js'
+import { phaseIndex, ProjectMeta } from './ProjectBits.js'
 
 interface Props {
-  path: string
+  name: string
   ghConnected: boolean
   onSpawn: (kind: SpawnKind, cwd: string) => void
 }
@@ -34,7 +34,7 @@ function artifactsFor(phase: Phase, h: Home): ReactNode[] {
       ? [<span key="t" className="ok">{total} T-n ✓</span>]
       : [artifactRow('stories.md', a.stories)]
     case 'execute': return [
-      a.nextStory ? <span key="n">{a.nextStory.split(' — ')[0]} next</span> : null,
+      a.nextStory ? <span key="n">{a.nextStory.id} next</span> : null,
       total != null ? <span key="p">{done}/{total} done</span> : null,
     ]
     case 'verify': return [
@@ -44,27 +44,28 @@ function artifactsFor(phase: Phase, h: Home): ReactNode[] {
   }
 }
 
-const CI_CHIP: Record<string, { text: string; cls: string }> = {
+// S-4 wants a CI chip; null state degrades to '—' like every gh signal (S-20)
+const CI_CHIP: Record<CiState, { text: string; cls: string }> = {
   pass: { text: 'CI ✓', cls: ' ok' },
   fail: { text: 'CI ✗', cls: ' bad' },
   pending: { text: 'CI …', cls: '' },
 }
 
-export default function ProjectHome({ path, ghConnected, onSpawn }: Props) {
+export default function ProjectHome({ name, ghConnected, onSpawn }: Props) {
   const [home, setHome] = useState<Home | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    getProjectHome(path).then(setHome).catch(e => setError(String(e)))
-  }, [path])
+    getProjectHome(name).then(setHome).catch(e => setError(String(e)))
+  }, [name])
 
   if (error) return <div className="ph-wrap"><p className="err">{error}</p></div>
   if (!home) return <div className="ph-wrap"><p style={{ color: 'var(--dim)' }}>Scanning…</p></div>
 
-  const { project: p, artifacts, ci, readyIssues, commits } = home
-  const at = p.phase === 'untracked' ? -1 : PHASES.indexOf(p.phase)
+  const { project: p, artifacts, ci, recentIssues, commits } = home
+  const at = phaseIndex(p.phase)
   const action = nextActionFor(p.phase, artifacts?.nextStory ?? null)
-  const ciChip = ci ? CI_CHIP[ci] : null
+  const ciChip = ci ? CI_CHIP[ci] : { text: 'CI —', cls: '' }
 
   return (
     <div className="ph-wrap" data-phase={p.phase}>
@@ -74,7 +75,7 @@ export default function ProjectHome({ path, ghConnected, onSpawn }: Props) {
         <div className="chips">
           <span className="chip mono"><ProjectMeta p={p} /></span>
           <span className="chip">issues {p.openIssues ?? '—'}</span>
-          {ciChip && <span className={`chip${ciChip.cls}`}>{ciChip.text}</span>}
+          <span className={`chip${ciChip.cls}`}>{ciChip.text}</span>
         </div>
       </div>
 
@@ -88,11 +89,15 @@ export default function ProjectHome({ path, ghConnected, onSpawn }: Props) {
           ))}
         </div>
       ) : (
-        // S-21: no specs/ — homepage still works, pipeline area says so
+        // S-21: no specs/ — homepage still works; the pipeline area itself
+        // carries the link to scaffold
         <div className="ph-pipe">
           <div className="ph-ph cur ph-untracked">
             <span className="t">untracked</span>
-            <div className="ph-art"><span>no specs/ directory yet — scaffold to join the pipeline</span></div>
+            <div className="ph-art"><span>no specs/ directory yet</span></div>
+            <button className="scaffold" onClick={() => onSpawn(action.kind, p.path)}>
+              Scaffold specs/ →
+            </button>
           </div>
         </div>
       )}
@@ -101,15 +106,15 @@ export default function ProjectHome({ path, ghConnected, onSpawn }: Props) {
         <div className="ph-cta">
           <div className="k">Next action</div>
           <div className="v">{action.label}</div>
-          <button className="b" onClick={() => onSpawn(action.kind, p.path)}>▶ Continue with Claude</button>
+          <button className="b" onClick={() => onSpawn(action.kind, p.path)}>{action.button}</button>
           <button className="alt" onClick={() => onSpawn('bash', p.path)}>or: open terminal</button>
         </div>
         <div className="ph-col">
-          <div className="k">Ready issues</div>
+          <div className="k">Open issues</div>
           {!ghConnected && <div className="ph-row muted">GitHub not connected</div>}
-          {ghConnected && readyIssues === null && <div className="ph-row muted">no GitHub remote</div>}
-          {readyIssues !== null && readyIssues.length === 0 && <div className="ph-row muted">none open</div>}
-          {readyIssues?.map(i => (
+          {ghConnected && recentIssues === null && <div className="ph-row muted">issues unavailable</div>}
+          {recentIssues !== null && recentIssues.length === 0 && <div className="ph-row muted">none open</div>}
+          {recentIssues?.map(i => (
             <div key={i.number} className="ph-row"><span className="id">#{i.number}</span> {i.title}</div>
           ))}
         </div>

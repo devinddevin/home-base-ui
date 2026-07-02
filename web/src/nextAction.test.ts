@@ -13,15 +13,19 @@ describe('S-4: next-action mapping per detected phase', () => {
   })
 
   it('S-4: execute resumes the first unchecked story when one is known', () => {
-    expect(nextActionFor('execute', 'T-3 — durable attach')).toMatchObject({
+    expect(nextActionFor('execute', { id: 'T-3', title: 'durable attach' })).toMatchObject({
       label: 'Resume T-3 — durable attach', kind: 'claude',
     })
+    // a title containing the separator must survive intact (no string re-parse)
+    expect(nextActionFor('execute', { id: 'T-9', title: 'palette — registry' }).label)
+      .toBe('Resume T-9 — palette — registry')
+    expect(nextActionFor('execute', { id: 'T-4', title: '' }).label).toBe('Resume T-4')
     expect(nextActionFor('execute', null).label).toMatch(/continue/i)
   })
 
-  it('S-21: untracked → scaffold link, still a claude launch in the project', () => {
+  it('S-21: untracked → scaffold link with an honest button, launching Claude', () => {
     expect(nextActionFor('untracked', null)).toMatchObject({
-      label: 'Scaffold specs/', kind: 'claude',
+      label: 'Scaffold specs/', button: '▶ Scaffold with Claude', kind: 'claude',
     })
   })
 })
