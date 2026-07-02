@@ -23,4 +23,7 @@ export interface ProjectInfo {
   lastCommitAge: string | null
   openIssues: number | null
   phase: Phase
+  /** Real T-n progress from stories.md; null when the project has none. */
+  storiesDone: number | null
+  storiesTotal: number | null
 }

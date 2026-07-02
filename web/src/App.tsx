@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getProjects, getSessions, spawnSession, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
-import { ProjectActions, ProjectMeta } from './ProjectBits.js'
+import Overview from './Overview.js'
 import { createSessionStore } from './sessionStore.js'
 import SessionTree, { StatusDot, titleFor } from './SessionTree.js'
 import TerminalView from './TerminalView.js'
@@ -105,23 +105,13 @@ export default function App() {
 
         <div className="stage-body">
           {activeTab === OVERVIEW && (
-            <div className="ov">
-              <div className="ov-grid">
-                {projects?.map(p => (
-                  <div key={p.path} className="ov-card">
-                    <div className="hd">
-                      <span className="nm">{p.name}</span>
-                      <span className="ph">{p.phase}</span>
-                    </div>
-                    <div className="meta">
-                      <ProjectMeta p={p} issues />
-                    </div>
-                    <ProjectActions p={p} onSpawn={spawn} />
-                  </div>
-                ))}
-              </div>
-              {error && <p className="err">{error}</p>}
-            </div>
+            <Overview
+              projects={projects}
+              sessions={sessions}
+              error={error}
+              onSpawn={spawn}
+              onOpenSession={openSession}
+            />
           )}
           {tabs.map(t => (
             <TerminalView key={t.sessionId} sessionId={t.sessionId} active={t.sessionId === activeTab} />
