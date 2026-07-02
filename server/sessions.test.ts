@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import fs from 'node:fs'
 import type http from 'node:http'
 import { AddressInfo } from 'node:net'
 import path from 'node:path'
@@ -34,6 +35,26 @@ describe('commandFor: whitelisted kinds, cwd jailed to home', () => {
   })
   it('S-24: rejects cwd outside home', () => {
     expect(commandFor({ kind: 'bash', cwd: '/etc' }, cfg)).toEqual({ error: 'cwd outside home' })
+  })
+  it('S-24: relative cwd resolves against home, not the server process cwd', () => {
+    const r = commandFor({ kind: 'bash', cwd: 'projects' }, cfg)
+    expect(r).toEqual({ file: 'bash', args: ['-l'], cwd: path.join(cfg.home, 'projects') })
+  })
+  it('S-24: a symlink under home escaping the jail is rejected', () => {
+    const link = path.join(cfg.home, `.hbui-test-escape-${process.pid}`)
+    fs.symlinkSync('/etc', link)
+    try {
+      expect(commandFor({ kind: 'bash', cwd: link }, cfg)).toEqual({ error: 'cwd outside home' })
+    } finally {
+      fs.unlinkSync(link)
+    }
+  })
+  it('S-24: nonexistent cwd is rejected, not passed to spawn', () => {
+    expect(commandFor({ kind: 'bash', cwd: path.join(cfg.home, 'no-such-dir-hbui') }, cfg))
+      .toEqual({ error: 'cwd does not exist' })
+  })
+  it('S-24: the deferred task kind is still rejected with 400 semantics', () => {
+    expect(commandFor({ kind: 'task' }, cfg)).toHaveProperty('error')
   })
   it('maps bash to a login shell in the requested cwd', () => {
     expect(commandFor({ kind: 'bash', cwd: cfg.home }, cfg))

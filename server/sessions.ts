@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
 import type http from 'node:http'
 import path from 'node:path'
 import * as pty from 'node-pty'
@@ -21,8 +22,17 @@ export interface SpawnRequest {
 export function commandFor(
   req: SpawnRequest, cfg: Config = CONFIG,
 ): { file: string; args: string[]; cwd: string } | { error: string } {
-  const cwd = path.resolve(req.cwd ?? cfg.home)
-  if (cwd !== cfg.home && !cwd.startsWith(cfg.home + path.sep)) return { error: 'cwd outside home' }
+  // Jail must hold against symlinks and relative paths: anchor to home, then
+  // compare realpaths so a link under $HOME can't point the session outside it.
+  let cwd: string
+  let home: string
+  try {
+    home = fs.realpathSync(cfg.home)
+    cwd = fs.realpathSync(path.resolve(cfg.home, req.cwd ?? cfg.home))
+  } catch {
+    return { error: 'cwd does not exist' }
+  }
+  if (cwd !== home && !cwd.startsWith(home + path.sep)) return { error: 'cwd outside home' }
   switch (req.kind) {
     case 'bash': return { file: 'bash', args: ['-l'], cwd }
     case 'claude': return { file: 'claude', args: [], cwd }
