@@ -24,10 +24,12 @@ const normalize = (text: string, name: string): string =>
     .replace(/`[^`\n]*`/g, '@')
     .trim()
 
-/** Spec/story ID bullet: optional list marker, optional checkbox, bold ID.
+/** Spec/story ID entry: a list item (dash/star/ordered), optional checkbox,
+ * then the ID — bold is the template idiom but not required. Bare non-list
+ * mentions stay excluded (see architecture.md: raw ID hits rejected).
  * Captures: [1] checkbox char (undefined = no checkbox), [2] ID kind,
  * [3] the rest of the line (title/body). */
-const ID_LINE = /^(?:[-*]|\d+\.)\s*(?:\[([ xX])\]\s*)?\*\*([ST])-\d+(?:\*\*)?\s*(?:[—–-]+\s*)?(.*)$/
+const ID_LINE = /^(?:[-*]|\d+\.)\s*(?:\[([ xX])\]\s*)?(?:\*\*)?([ST])-\d+(?:\*\*)?\s*(?:[—–-]+\s*)?(.*)$/
 
 /** Template examples keep the placeholder idiom: an _italic_ body, or a
  * title that is a single <token> (`**T-1 — <title>**`). A real title that

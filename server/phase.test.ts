@@ -186,6 +186,24 @@ describe('S-3: phase detection over fixture trees', () => {
     expect(await phase(project('p-stack'))).toBe('idea')
   })
 
+  it('unbolded list-item IDs count (bold is idiom, not a requirement)', async () => {
+    expect(await phase(project('p-plain-s', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH,
+      'SPEC.md': '# Spec\n\n- S-1 — When the server starts, it binds loopback only.\n',
+    }))).toBe('plan')
+    expect(await phase(project('p-plain-t', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH, 'SPEC.md': REAL_SPEC,
+      'stories.md': '# Stories\n\n- [x] T-1 — loopback server\n',
+    }))).toBe('verify')
+  })
+
+  it('Covers: lines and prose mentions of IDs are not story entries', async () => {
+    expect(await phase(project('p-covers', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH, 'SPEC.md': REAL_SPEC,
+      'stories.md': '# Stories\n\nStory IDs are T-n; see S-1.\n- Covers: S-1, S-2\n',
+    }))).toBe('plan')
+  })
+
   it('drift fallback: filled content with <-> arrows and `backticks` still reads as filled', async () => {
     const gone = path.join(root, 'no-such-templates')
     expect(await detectPhase(
