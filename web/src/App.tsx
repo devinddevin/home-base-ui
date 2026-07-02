@@ -49,7 +49,7 @@ export default function App() {
             </div>
             <div style={{ color: 'var(--dim)', fontSize: 11, margin: '2px 0 6px' }}>
               {p.branch ?? 'no git'}{p.dirty ? ' ●' : ''}{p.ahead ? ` · ${p.ahead}↑` : ''}
-              {` · ${p.openIssues ?? '—'} issues`}
+              {p.openIssues != null ? ` · ${p.openIssues} issues` : ' · —'}
             </div>
             <button onClick={() => openTerminal('claude', `claude · ${p.name}`, p.path)} style={btnSm}>✦ Claude</button>
             <button onClick={() => openTerminal('bash', `bash · ${p.name}`, p.path)} style={btnSm}>⬒ Shell</button>
