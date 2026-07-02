@@ -69,11 +69,18 @@
   - Notes (deferred deliberately): mockup shows a 7th post-verify segment
     (optimize) — the S-3 engine has no such phase, segments stay 6. CI chip on
     cards and the "+ New project" card land with their data/flows (T-8, T-12).
-- [ ] **T-8 — Project homepage: pipeline, chips, next-action, untracked fallback** (M/L)
+- [x] **T-8 — Project homepage: pipeline, chips, next-action, untracked fallback** (M/L) — PR #31
   - Covers: S-4, S-21
   - Verified by: real project's pipeline matches its specs/ state; specs-less repo
     shows "untracked" homepage with working terminals.
   - Depends on: T-6, T-7
+  - Notes: endpoint is `GET /api/projects/:name?root=` per the architecture
+    boundary (judge: name collision, symlink escape, ready-label window all
+    fixed in review). "Ready issues" = ready-for-* triage labels, honest
+    newest-open fallback titled "Open issues" (ADR). Deferred deliberately:
+    CI chip on Overview *cards* needs a cheap batch signal — lands with T-12's
+    task plumbing if at all; homepage CSS still uses literal hexes like the
+    rest of the shell — T-13 tokenizes every surface at once.
 - [ ] **T-9 — Ctrl+K palette with action registry** (M)
   - Covers: S-10
   - Verified by: keyboard-only: Ctrl+K → 3 chars → Enter → terminal opens in the
