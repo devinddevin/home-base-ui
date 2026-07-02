@@ -43,7 +43,7 @@
     retrofit helper, port read from `${COCKPIT_PORT:-4321}`.
 
 ## Milestone 3: Command Deck
-- [ ] **T-5 — Shell frame: activity bar, session tree, tabs, status bar, Midnight** (L)
+- [x] **T-5 — Shell frame: activity bar, session tree, tabs, status bar, Midnight** (L) — PR #28
   - Covers: S-5
   - Verified by: session exits in-terminal → tree glyph flips without reload;
     frame matches `docs/design/mockups/home-hybrid.html`.
