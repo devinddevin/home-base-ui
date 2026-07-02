@@ -6,7 +6,7 @@
 > Story IDs are `T-n` (tasks); spec behavior IDs are `S-n` — don't mix them.
 
 ## Milestone 1: walking skeleton
-- [ ] **T-1 — Repo skeleton, loopback server, projects API, minimal shell** (M)
+- [x] **T-1 — Repo skeleton, loopback server, projects API, minimal shell** (M) — PR #18
   - Covers: S-1, S-2
   - Verified by: guardrails ci green locally + Actions; `COCKPIT_PORT=5321 npm start`
     lists projects in a browser while the old cockpit still runs on 4321.
