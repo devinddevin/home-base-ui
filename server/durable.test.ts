@@ -37,8 +37,10 @@ function attach(id: string, since?: number) {
   let text = ''
   const controls: { type?: string; [k: string]: unknown }[] = []
   ws.on('message', (data: Buffer, isBinary: boolean) => {
-    if (!isBinary || data.toString().startsWith('{')) {
-      try { controls.push(JSON.parse(data.toString())); return } catch { /* pty bytes */ }
+    // control frames are always text; pty bytes are always binary
+    if (!isBinary) {
+      controls.push(JSON.parse(data.toString()))
+      return
     }
     bytes += data.length
     text += data.toString('utf8')

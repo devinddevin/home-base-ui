@@ -5,6 +5,7 @@ import '@xterm/xterm/css/xterm.css'
 
 const BACKOFF_START_MS = 500
 const BACKOFF_MAX_MS = 8000
+const WRITE_CHUNK = 64 * 1024
 
 export default function TerminalView({ sessionId, active }: { sessionId: string; active: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -33,7 +34,8 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
 
     const connect = () => {
       if (done) return
-      ws = new WebSocket(`ws://${location.host}/pty?id=${sessionId}&since=${offset}`)
+      const since = offset
+      ws = new WebSocket(`ws://${location.host}/pty?id=${sessionId}&since=${since}`)
       ws.binaryType = 'arraybuffer'
       ws.onopen = () => {
         setDetached(false)
@@ -44,6 +46,13 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
         if (typeof ev.data === 'string') {
           try {
             const msg = JSON.parse(ev.data)
+            if (msg.type === 'attached') {
+              // The server replays from `from`, not necessarily our `since`:
+              // resume byte accounting there, and say so if output was evicted.
+              offset = msg.from
+              if (msg.from > since)
+                term.write(`\r\n\x1b[2m[${msg.from - since} bytes of output scrolled out of the server buffer]\x1b[0m\r\n`)
+            }
             if (msg.type === 'exit') {
               done = true
               term.write(`\r\n\x1b[2m[exited: ${msg.code}]\x1b[0m\r\n`)
@@ -58,7 +67,7 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
         const bytes = new Uint8Array(ev.data)
         offset += bytes.byteLength
         // Chunked writes keep xterm responsive on multi-MB replays.
-        for (let i = 0; i < bytes.byteLength; i += 64 * 1024) term.write(bytes.subarray(i, i + 64 * 1024))
+        for (let i = 0; i < bytes.byteLength; i += WRITE_CHUNK) term.write(bytes.subarray(i, i + WRITE_CHUNK))
       }
       ws.onclose = () => {
         if (done) return

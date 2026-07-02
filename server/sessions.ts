@@ -7,6 +7,7 @@ import * as pty from 'node-pty'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
+import { OutputBuffer } from './buffer.js'
 import { validateNewProject } from './projects.js'
 import type { SessionInfo, SpawnKind } from './types.js'
 
@@ -46,45 +47,6 @@ export function commandFor(
   }
 }
 
-/** S-6 sizes the promise in lines (≥5000 replayed); the cap is bytes, set so
- * even 200-byte lines keep well past 5k. Eviction drops whole chunks. */
-const BUFFER_CAP = 2 * 1024 * 1024
-
-class OutputBuffer {
-  private chunks: Buffer[] = []
-  private size = 0
-  /** absolute stream offset of the first buffered byte */
-  private start = 0
-  /** absolute stream offset just past the last byte ever written */
-  total = 0
-  constructor(private readonly cap: number = BUFFER_CAP) {}
-
-  push(b: Buffer): void {
-    this.chunks.push(b)
-    this.size += b.length
-    this.total += b.length
-    while (this.size > this.cap && this.chunks.length > 1) {
-      const dropped = this.chunks.shift()!
-      this.size -= dropped.length
-      this.start += dropped.length
-    }
-  }
-
-  /** Buffered bytes from absolute offset `offset`, clamped to what survives. */
-  readFrom(offset: number): Buffer {
-    const from = Math.min(Math.max(offset, this.start), this.total)
-    if (from >= this.total) return Buffer.alloc(0)
-    const parts: Buffer[] = []
-    let pos = this.start
-    for (const c of this.chunks) {
-      const end = pos + c.length
-      if (end > from) parts.push(from > pos ? c.subarray(from - pos) : c)
-      pos = end
-    }
-    return Buffer.concat(parts)
-  }
-}
-
 interface Session {
   id: string
   kind: SpawnKind
@@ -97,6 +59,14 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>()
+
+const REPLAY_CHUNK = 256 * 1024
+
+function sendExit(ws: WebSocket, code: number | null): void {
+  if (ws.readyState !== WebSocket.OPEN) return
+  ws.send(JSON.stringify({ type: 'exit', code }))
+  ws.close()
+}
 
 export function listSessions(): SessionInfo[] {
   return [...sessions.values()].map(({ id, kind, cwd, status }) => ({ id, kind, cwd, status }))
@@ -134,12 +104,7 @@ sessionsRouter.post('/sessions', (req, res) => {
   proc.onExit(({ exitCode }) => {
     session.status = 'exited'
     session.exitCode = exitCode
-    for (const ws of session.sockets) {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'exit', code: exitCode }))
-        ws.close()
-      }
-    }
+    for (const ws of session.sockets) sendExit(ws, exitCode)
   })
   res.status(201).json({ id: session.id, kind: session.kind, cwd: session.cwd, status: session.status })
 })
@@ -160,14 +125,17 @@ export function attachPtyServer(server: http.Server): void {
     }
     // Replay-then-subscribe is gap- and duplicate-free because both happen in
     // this synchronous block: pty data events can only be delivered after it
-    // returns, and ws frames are sent in call order.
-    const since = Number(params.get('since') ?? 0)
-    const replay = session.buffer.readFrom(Number.isFinite(since) ? since : 0)
-    ws.send(JSON.stringify({ type: 'attached', status: session.status, offset: session.buffer.total }))
-    for (let i = 0; i < replay.length; i += 256 * 1024) ws.send(replay.subarray(i, i + 256 * 1024))
+    // returns, and ws frames are sent in call order. `from` tells the client
+    // the absolute offset the replay starts at — its offset counter must
+    // resume there, and from > since means evicted bytes were lost.
+    const sinceRaw = Number(params.get('since') ?? 0)
+    const since = Number.isFinite(sinceRaw) ? sinceRaw : 0
+    const from = Math.min(Math.max(since, session.buffer.start), session.buffer.total)
+    const replay = session.buffer.readFrom(since)
+    ws.send(JSON.stringify({ type: 'attached', status: session.status, from, total: session.buffer.total }))
+    for (let i = 0; i < replay.length; i += REPLAY_CHUNK) ws.send(replay.subarray(i, i + REPLAY_CHUNK))
     if (session.status === 'exited') {
-      ws.send(JSON.stringify({ type: 'exit', code: session.exitCode }))
-      ws.close()
+      sendExit(ws, session.exitCode)
       return
     }
     session.sockets.add(ws)
