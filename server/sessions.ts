@@ -142,7 +142,9 @@ export function attachPtyServer(server: http.Server): void {
     ws.on('message', raw => {
       let msg: { type?: string; data?: string; cols?: number; rows?: number }
       try { msg = JSON.parse(raw.toString()) } catch { return }
-      if (session.status !== 'running') return
+      // Only a dead pty rejects input — future non-running states (waiting,
+      // idle: S-9/T-4) must still accept keystrokes.
+      if (session.status === 'exited') return
       if (msg.type === 'input' && typeof msg.data === 'string') session.proc.write(msg.data)
       else if (msg.type === 'resize' && msg.cols && msg.rows && msg.cols > 0 && msg.rows > 0)
         session.proc.resize(msg.cols, msg.rows)

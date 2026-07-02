@@ -27,6 +27,15 @@ describe('S-6: OutputBuffer keeps at least 5000 lines through eviction', () => {
     expect(buf.readFrom(0).length).toBeLessThanOrEqual(5000 + 1000)
   })
 
+  it('hard ceiling holds even for a single oversized chunk', () => {
+    const buf = new OutputBuffer({ cap: 1000, minLines: 100, hardCap: 5000 })
+    buf.push(Buffer.alloc(50_000, 0x61))
+    expect(buf.readFrom(0).length).toBeLessThanOrEqual(5000)
+    // offsets must stay stream-absolute after the truncation
+    expect(buf.start + buf.readFrom(0).length).toBe(buf.total)
+    expect(buf.total).toBe(50_000)
+  })
+
   it('readFrom returns exact suffixes by absolute offset and clamps to start', () => {
     const buf = new OutputBuffer({ cap: 1_000_000, minLines: 5000, hardCap: 8_000_000 })
     buf.push(Buffer.from('abcdef'))

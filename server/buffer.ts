@@ -52,6 +52,16 @@ export class OutputBuffer {
       this.size -= dropped.length
       this.startOffset += dropped.length
     }
+    // hardCap always wins, even against a single oversized chunk: keep its tail.
+    if (this.chunks.length === 1 && this.size > this.limits.hardCap) {
+      const only = this.chunks[0]!
+      const cut = only.length - this.limits.hardCap
+      this.chunks[0] = only.subarray(cut)
+      this.chunkLines[0] = countNewlines(this.chunks[0])
+      this.lines = this.chunkLines[0]
+      this.size -= cut
+      this.startOffset += cut
+    }
   }
 
   private shouldEvict(): boolean {
