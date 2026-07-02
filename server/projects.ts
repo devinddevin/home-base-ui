@@ -13,7 +13,7 @@ async function git(cwd: string, ...args: string[]): Promise<string | null> {
   try { return (await run('git', args, { cwd })).stdout.trim() } catch { return null }
 }
 
-async function gh(cwd: string, args: string[]): Promise<string | null> {
+async function gh(cwd: string, ...args: string[]): Promise<string | null> {
   try { return (await run('gh', args, { cwd, timeout: 8000 })).stdout } catch { return null }
 }
 
@@ -26,7 +26,8 @@ export async function scanProject(dir: string): Promise<ProjectInfo> {
   ])
   let openIssues: number | null = null
   if (branch !== null) {
-    const out = await gh(dir, ['issue', 'list', '--json', 'number', '--limit', '200'])
+    // -L 1000 keeps one cheap call; a personal repo past that cap shows 1000
+    const out = await gh(dir, 'issue', 'list', '--json', 'number', '--limit', '1000')
     if (out !== null) { try { openIssues = JSON.parse(out).length } catch { /* null */ } }
   }
   return {

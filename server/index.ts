@@ -30,5 +30,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const addr = s.address()
     const port = typeof addr === 'object' && addr ? addr.port : CONFIG.port
     console.log(`Home Base running at http://localhost:${port}`)
+  }).catch(err => {
+    console.error(`Home Base failed to start: ${err.message}`)
+    process.exit(1)
   })
 }

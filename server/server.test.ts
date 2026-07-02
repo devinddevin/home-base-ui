@@ -5,7 +5,7 @@ import { loadConfig } from './config.js'
 import { startServer } from './index.js'
 
 /** Start on an ephemeral port; returns base URL + server for teardown. */
-export async function listen(): Promise<{ base: string; server: http.Server }> {
+async function listen(): Promise<{ base: string; server: http.Server }> {
   const server = await startServer(0)
   const { port } = server.address() as AddressInfo
   return { base: `http://127.0.0.1:${port}`, server }

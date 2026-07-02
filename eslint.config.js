@@ -16,6 +16,21 @@ export default ts.config(
     rules: {
       // S-52: the server's only fs writes live in prefs.ts (jailed to
       // ~/.config/home-base/cockpit). Everything else reads only.
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['node:fs', 'node:fs/promises', 'fs', 'fs/promises'].map(name => ({
+            name,
+            importNames: [
+              'writeFile', 'writeFileSync', 'appendFile', 'appendFileSync',
+              'mkdir', 'mkdirSync', 'rm', 'rmSync', 'rmdir', 'rmdirSync',
+              'unlink', 'unlinkSync', 'rename', 'renameSync',
+              'createWriteStream', 'cp', 'cpSync', 'copyFile', 'copyFileSync',
+            ],
+            message: 'fs writes belong in server/prefs.ts only (S-52)',
+          })),
+        },
+      ],
       'no-restricted-properties': [
         'error',
         { object: 'fs', property: 'writeFile' },

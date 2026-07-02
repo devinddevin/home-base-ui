@@ -71,10 +71,13 @@ describe('S-2: /api/projects returns every project with git state and phase', ()
     expect(byName['clean-repo']!.ahead).toBeNull() // no upstream
     expect(byName['plain-dir']).toMatchObject({ branch: null, dirty: false, ahead: null })
 
+    const phases = ['idea', 'design', 'spec', 'plan', 'execute', 'verify', 'untracked']
     for (const p of all) {
-      expect(p.path).toContain(p.name)
+      const expectedPath =
+        p.name === 'home-base' ? cfg.homeBase : path.join(cfg.projectsDir, p.name)
+      expect(p.path).toBe(expectedPath)
       expect(p.openIssues).toBeNull() // gh has no remote to talk to here
-      expect(typeof p.phase).toBe('string')
+      expect(phases).toContain(p.phase)
     }
   })
 
