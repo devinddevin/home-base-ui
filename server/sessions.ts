@@ -61,6 +61,7 @@ interface Session {
 const sessions = new Map<string, Session>()
 
 const REPLAY_CHUNK = 256 * 1024
+const EXITED_RETAIN = 20
 
 // S-5/S-8 ride on this channel — status changes push here, nobody polls.
 const eventClients = new Set<Response>()
@@ -81,7 +82,7 @@ function sendExit(ws: WebSocket, code: number | null): void {
 }
 
 export function listSessions(): SessionInfo[] {
-  return [...sessions.values()].map(({ id, kind, cwd, status }) => ({ id, kind, cwd, status }))
+  return [...sessions.values()].map(infoOf)
 }
 
 export const sessionsRouter = Router()
@@ -117,12 +118,17 @@ sessionsRouter.post('/sessions', (req, res) => {
     session.exitCode = exitCode
     setStatus(session, 'exited')
     for (const ws of session.sockets) sendExit(ws, exitCode)
+    // Lifecycle policy (deferred here from T-3): keep recent exited sessions
+    // for scrollback, drop the oldest beyond the cap so buffers are freed.
+    const exited = [...sessions.values()].filter(s => s.status === 'exited')
+    for (const old of exited.slice(0, Math.max(0, exited.length - EXITED_RETAIN)))
+      sessions.delete(old.id)
   })
   res.status(201).json({ id: session.id, kind: session.kind, cwd: session.cwd, status: session.status })
 })
 
 /** Live session-event stream (SSE): a snapshot on connect, then every status change. */
-sessionsRouter.get('/events', (req, res) => {
+sessionsRouter.get('/sessions/events', (req, res) => {
   res.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-cache',
@@ -130,18 +136,26 @@ sessionsRouter.get('/events', (req, res) => {
   })
   res.write(`event: snapshot\ndata: ${JSON.stringify(listSessions())}\n\n`)
   eventClients.add(res)
-  req.on('close', () => eventClients.delete(res))
+  const drop = () => eventClients.delete(res)
+  req.on('close', drop)
+  res.on('error', drop) // a write racing a client abort must not crash the server
 })
 
-/** Claude Code Notification hook lands here; payload carries the session's cwd. */
+/** Claude Code Notification hook lands here; payload carries the session's cwd.
+ * Matching is realpath-based (session cwds are stored realpath'd) and not
+ * filtered by kind — claude launched inside a tracked bash session counts. */
 sessionsRouter.post('/hooks/claude', (req, res) => {
-  const cwd = typeof req.body?.cwd === 'string' ? path.resolve(req.body.cwd) : null
+  const event = req.body?.hook_event_name
+  let cwd: string | null = null
+  if ((event === undefined || event === 'Notification') && typeof req.body?.cwd === 'string') {
+    try { cwd = fs.realpathSync(path.resolve(req.body.cwd)) } catch { /* stays null */ }
+  }
   const matches = cwd
     ? [...sessions.values()].filter(s => s.cwd === cwd && s.status === 'running')
     : []
   if (matches.length === 0) {
     // S-25: accepted, logged, nothing changes
-    console.log(`hook: no tracked session for cwd ${req.body?.cwd ?? '(none)'}`)
+    console.log(`hook: no running session for cwd ${req.body?.cwd ?? '(none)'}`)
     return res.status(204).end()
   }
   for (const s of matches) setStatus(s, 'waiting')

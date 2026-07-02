@@ -1,24 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import type http from 'node:http'
-import { AddressInfo } from 'node:net'
 import path from 'node:path'
 import WebSocket from 'ws'
-import { loadConfig } from './config.js'
 import { commandFor } from './sessions.js'
-import { startServer } from './index.js'
-
-const cfg = loadConfig({})
+import { bootServer, cfg } from './test-helpers.js'
 
 let base: string
 let wsBase: string
 let server: http.Server
 
 beforeAll(async () => {
-  server = await startServer(0)
-  const { port } = server.address() as AddressInfo
-  base = `http://127.0.0.1:${port}`
-  wsBase = `ws://127.0.0.1:${port}`
+  ({ server, base, wsBase } = await bootServer())
 })
 afterAll(() => server.close())
 

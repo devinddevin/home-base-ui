@@ -1,33 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type http from 'node:http'
-import { AddressInfo } from 'node:net'
 import WebSocket from 'ws'
-import { loadConfig } from './config.js'
-import { startServer } from './index.js'
-
-const cfg = loadConfig({})
+import { bootServer, spawnBash as spawnBashAt } from './test-helpers.js'
 
 let base: string
 let wsBase: string
 let server: http.Server
 
 beforeAll(async () => {
-  server = await startServer(0)
-  const { port } = server.address() as AddressInfo
-  base = `http://127.0.0.1:${port}`
-  wsBase = `ws://127.0.0.1:${port}`
+  ({ server, base, wsBase } = await bootServer())
 })
 afterAll(() => server.close())
 
-async function spawnBash(): Promise<string> {
-  const res = await fetch(`${base}/api/sessions`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ kind: 'bash', cwd: cfg.home }),
-  })
-  const { id } = await res.json()
-  return id
-}
+const spawnBash = () => spawnBashAt(base)
 
 /** Attach and collect pty bytes until `until` matches the accumulated text. */
 function attach(id: string, since?: number) {
