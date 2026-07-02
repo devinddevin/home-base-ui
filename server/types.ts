@@ -16,9 +16,52 @@ export interface SessionInfo {
   status: SessionStatus
 }
 
+export type ArtifactState = 'filled' | 'template' | 'missing'
+
+export interface StoryRef { id: string; title: string }
+
+/** Per-artifact specs/ status for the homepage pipeline (S-4). */
+export interface ArtifactsInfo {
+  prd: ArtifactState
+  architecture: ArtifactState
+  /** filled = ≥1 real S-n / T-n; template = file exists with none yet. */
+  spec: ArtifactState
+  stories: ArtifactState
+  specCount: number
+  /** First unchecked real story; null when none remain. */
+  nextStory: StoryRef | null
+}
+
+export type CiState = 'pass' | 'fail' | 'pending'
+
+export interface IssueRef { number: number; title: string }
+
+/** curated = the ready-for-* triage labels picked the list; false = fallback
+ * to newest open issues (project doesn't label readiness). */
+export interface ProjectIssues { curated: boolean; list: IssueRef[] }
+
+export interface CommitRef { hash: string; subject: string; age: string }
+
+/** Everything the project-homepage tab renders in one response (S-4, S-21). */
+export interface ProjectHome {
+  project: ProjectInfo
+  /** null = untracked, no specs/ directory (S-21). */
+  artifacts: ArtifactsInfo | null
+  /** null = unknown — gh down, no remote, or no statuses reported yet. */
+  ci: CiState | null
+  /** null = gh could not answer (S-20); empty list = it answered "none". */
+  issues: ProjectIssues | null
+  commits: CommitRef[]
+}
+
+/** Which scanned root a project lives under — names are only unique per root
+ * (`~/projects/home-base` may coexist with `~/home-base`). */
+export type ProjectRoot = 'home-base' | 'projects'
+
 export interface ProjectInfo {
   name: string
   path: string
+  root: ProjectRoot
   branch: string | null
   dirty: boolean
   ahead: number | null

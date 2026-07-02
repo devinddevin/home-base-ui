@@ -1,12 +1,12 @@
 import { Router } from 'express'
 import { execFile } from 'node:child_process'
-import { readdir } from 'node:fs/promises'
+import { lstat, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
-import { analyzeSpecs } from './phase.js'
-import type { ProjectInfo } from './types.js'
+import { analyzeArtifacts, analyzeSpecs } from './phase.js'
+import type { CiState, IssueRef, ProjectHome, ProjectInfo, ProjectIssues, ProjectRoot } from './types.js'
 
 const run = promisify(execFile)
 
@@ -45,6 +45,7 @@ export async function scanProject(dir: string, cfg: Config = CONFIG): Promise<Pr
   return {
     name: path.basename(dir),
     path: dir,
+    root: dir === cfg.homeBase ? 'home-base' : 'projects',
     branch,
     dirty: status !== null && status.length > 0,
     ahead: aheadRaw === null ? null : Number(aheadRaw),
@@ -76,10 +77,127 @@ export async function ghConnected(bin = 'gh'): Promise<boolean> {
   }
 }
 
-export const projectsRouter = Router()
-projectsRouter.get('/projects', async (_req, res) => {
-  res.json(await scanAll())
-})
-projectsRouter.get('/gh', async (_req, res) => {
-  res.json({ connected: await ghConnected() })
-})
+/** GitHub combined-status → CI chip state; null = nothing to show. Coupling:
+ * this is the legacy statuses API — our guardrails workflow mirrors its job
+ * result into a classic commit status; repos without such a mirror stay null
+ * (architecture.md: CI signal). */
+export function parseCiStatus(out: string | null): CiState | null {
+  if (out === null) return null
+  try {
+    const { state, total_count } = JSON.parse(out) as { state?: string; total_count?: number }
+    if (!total_count) return null
+    if (state === 'success') return 'pass'
+    if (state === 'failure' || state === 'error') return 'fail'
+    if (state === 'pending') return 'pending'
+    return null
+  } catch { return null }
+}
+
+/** S-4: `GET /api/projects/:name` keys by project name (architecture.md:
+ * Boundaries). Names are only unique per root, so `?root=` disambiguates
+ * `~/projects/home-base` from `~/home-base`; without it, home-base wins —
+ * scanAll lists it first for the same reason. Rejecting separators and
+ * dot-prefixes keeps a crafted :name from escaping the scanned roots. */
+export function resolveProjectDir(
+  name: string, cfg: Config = CONFIG, root?: ProjectRoot,
+): string | null {
+  if (!/^[^./\\][^/\\]*$/.test(name)) return null
+  const asHomeBase = name === path.basename(cfg.homeBase) ? cfg.homeBase : null
+  if (root === 'home-base') return asHomeBase
+  if (root === 'projects') return path.join(cfg.projectsDir, name)
+  return asHomeBase ?? path.join(cfg.projectsDir, name)
+}
+
+export async function scanHome(dir: string, cfg: Config = CONFIG): Promise<ProjectHome> {
+  const [project, artifacts, logOut] = await Promise.all([
+    scanProject(dir, cfg),
+    analyzeArtifacts(dir, path.join(cfg.homeBase, 'templates', 'specs')),
+    // %x1f can technically appear inside a subject; the parse below rejoins.
+    git(dir, 'log', '-8', '--format=%h\x1f%s\x1f%cr'),
+  ])
+  const commits = (logOut ?? '').split('\n').filter(Boolean).map(l => {
+    const parts = l.split('\x1f')
+    return {
+      hash: parts[0] ?? '',
+      subject: parts.slice(1, -1).join('\x1f'),
+      age: parts.at(-1) ?? '',
+    }
+  })
+
+  let issues: ProjectIssues | null = null
+  let ci: CiState | null = null
+  if (project.branch !== null) {
+    // ready labels are queried directly — filtering a windowed list instead
+    // would miss ready issues older than the window (judge finding)
+    const [statusOut, allOut, ...readyOuts] = await Promise.all([
+      gh(dir, 'api', `repos/{owner}/{repo}/commits/${encodeURIComponent(project.branch)}/status`),
+      gh(dir, 'issue', 'list', '--json', 'number,title', '--limit', '5'),
+      ...READY_LABELS.map(label =>
+        gh(dir, 'issue', 'list', '--label', label, '--json', 'number,title', '--limit', '30')),
+    ])
+    issues = pickIssues(readyOuts, allOut)
+    ci = parseCiStatus(statusOut)
+  }
+  return { project, artifacts, ci, issues, commits }
+}
+
+/** S-4 "ready issues": ready = the canonical triage labels from
+ * docs/agents/triage-labels.md. Projects that don't label fall back to the
+ * newest open issues, flagged uncurated so the UI titles the panel honestly. */
+const READY_LABELS = ['ready-for-agent', 'ready-for-human']
+export function pickIssues(
+  readyOuts: Array<string | null>, allOut: string | null,
+): ProjectIssues | null {
+  const parse = (out: string | null): IssueRef[] | null => {
+    if (out === null) return null
+    try {
+      return (JSON.parse(out) as IssueRef[]).map(({ number, title }) => ({ number, title }))
+    } catch { return null }
+  }
+  const ready = new Map<number, IssueRef>()
+  for (const out of readyOuts) for (const i of parse(out) ?? []) ready.set(i.number, i)
+  if (ready.size > 0) {
+    return {
+      curated: true,
+      list: [...ready.values()].sort((a, b) => b.number - a.number).slice(0, 5),
+    }
+  }
+  const all = parse(allOut)
+  return all === null ? null : { curated: false, list: all.slice(0, 5) }
+}
+
+export function createProjectsRouter(cfg: Config = CONFIG): Router {
+  const router = Router()
+  router.get('/projects', async (_req, res) => {
+    res.json(await scanAll(cfg))
+  })
+  router.get('/gh', async (_req, res) => {
+    res.json({ connected: await ghConnected() })
+  })
+  router.get('/projects/:name', async (req, res) => {
+    const { root } = req.query
+    if (root !== undefined && root !== 'home-base' && root !== 'projects') {
+      res.status(400).json({ error: 'root must be home-base or projects' })
+      return
+    }
+    const dir = resolveProjectDir(req.params.name, cfg, root as ProjectRoot | undefined)
+    if (dir === null) {
+      res.status(400).json({ error: 'invalid project name' })
+      return
+    }
+    try {
+      // lstat for ~/projects children: a symlink could reach outside the
+      // scanned roots, and /api/projects' dirent scan excludes symlinks too.
+      // homeBase itself is explicit config, so following it is fine.
+      const info = dir === cfg.homeBase ? await stat(dir) : await lstat(dir)
+      if (!info.isDirectory()) throw new Error('not a directory')
+    } catch {
+      res.status(404).json({ error: 'no such project' })
+      return
+    }
+    res.json(await scanHome(dir, cfg))
+  })
+  return router
+}
+
+export const projectsRouter = createProjectsRouter()

@@ -1,5 +1,5 @@
 import { PHASES, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
-import { ProjectActions, ProjectMeta } from './ProjectBits.js'
+import { phaseIndex, ProjectActions, ProjectMeta } from './ProjectBits.js'
 import { titleFor } from './SessionTree.js'
 
 interface Props {
@@ -10,9 +10,10 @@ interface Props {
   ghConnected: boolean
   onSpawn: (kind: SpawnKind, cwd: string) => void
   onOpenSession: (id: string) => void
+  onOpenProject: (p: ProjectInfo) => void
 }
 
-export default function Overview({ projects, sessions, error, ghConnected, onSpawn, onOpenSession }: Props) {
+export default function Overview({ projects, sessions, error, ghConnected, onSpawn, onOpenSession, onOpenProject }: Props) {
   const waiting = sessions.filter(s => s.status === 'waiting')
 
   return (
@@ -31,11 +32,12 @@ export default function Overview({ projects, sessions, error, ghConnected, onSpa
       <div className="ov-grid">
         {projects?.map(p => {
           const live = sessions.filter(s => s.cwd === p.path && s.status !== 'exited').length
-          const at = p.phase === 'untracked' ? -1 : PHASES.indexOf(p.phase)
+          const at = phaseIndex(p.phase)
           return (
             <div key={p.path} className="ov-card" data-phase={p.phase}>
               <div className="hd">
-                <span className="nm">{p.name}</span>
+                {/* S-4: card title opens the project homepage tab */}
+                <span className="nm link" onClick={() => onOpenProject(p)}>{p.name}</span>
                 <span className={`ph${p.phase === 'untracked' ? ' untracked' : ''}`}>{p.phase}</span>
               </div>
               {at >= 0 && (

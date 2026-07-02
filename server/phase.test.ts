@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { analyzeSpecs, detectPhase } from './phase.js'
+import { analyzeArtifacts, analyzeSpecs, detectPhase } from './phase.js'
 
 let root: string
 let templates: string
@@ -232,5 +232,44 @@ describe('analyzeSpecs: story progress for the Overview cards (T-7)', () => {
     expect(await analyzeSpecs(dir, templates)).toMatchObject({
       phase: 'untracked', storiesDone: null, storiesTotal: null,
     })
+  })
+})
+
+describe('analyzeArtifacts: per-artifact status for the project homepage (T-8)', () => {
+  it('S-4: reports filled/template/missing per artifact plus the real S-n count', async () => {
+    expect(await analyzeArtifacts(project('art-mixed', {
+      'PRD.md': FILLED_PRD, 'SPEC.md': REAL_SPEC, 'stories.md': null,
+    }), templates)).toMatchObject({
+      prd: 'filled', architecture: 'template', spec: 'filled', stories: 'missing',
+      specCount: 1, nextStory: null,
+    })
+  })
+
+  it('S-4: a fresh scaffold is all-template with zero counts', async () => {
+    expect(await analyzeArtifacts(project('art-fresh'), templates)).toMatchObject({
+      prd: 'template', architecture: 'template', spec: 'template', stories: 'template',
+      specCount: 0, nextStory: null,
+    })
+  })
+
+  it('S-4: next story is the first unchecked real T-n, id plus title', async () => {
+    const a = await analyzeArtifacts(project('art-next', {
+      'stories.md': REAL_STORIES(false),
+    }), templates)
+    expect(a?.stories).toBe('filled')
+    expect(a?.nextStory).toEqual({ id: 'T-1', title: 'loopback server' })
+  })
+
+  it('S-4: every story checked → no next story', async () => {
+    const a = await analyzeArtifacts(project('art-done', {
+      'stories.md': REAL_STORIES(true),
+    }), templates)
+    expect(a?.nextStory).toBeNull()
+  })
+
+  it('S-21: no specs/ directory → null (homepage shows the untracked fallback)', async () => {
+    const dir = path.join(root, 'art-bare')
+    fs.mkdirSync(dir, { recursive: true })
+    expect(await analyzeArtifacts(dir, templates)).toBeNull()
   })
 })

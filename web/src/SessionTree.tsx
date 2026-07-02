@@ -1,5 +1,5 @@
 import type { ProjectInfo, SessionInfo, SpawnKind } from './api.js'
-import { ProjectActions, ProjectMeta } from './ProjectBits.js'
+import { ProjectActions, ProjectMeta, projectTabId } from './ProjectBits.js'
 
 export const basename = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
 export const titleFor = (kind: SpawnKind, cwd: string) => `${kind} · ${basename(cwd)}`
@@ -15,10 +15,11 @@ interface Props {
   error: string | null
   activeTab: string | null
   onOpenSession: (id: string) => void
+  onOpenProject: (p: ProjectInfo) => void
   onSpawn: (kind: SpawnKind, cwd?: string) => void
 }
 
-export default function SessionTree({ sessions, projects, error, activeTab, onOpenSession, onSpawn }: Props) {
+export default function SessionTree({ sessions, projects, error, activeTab, onOpenSession, onOpenProject, onSpawn }: Props) {
   return (
     <nav className="side">
       <div className="lbl">Sessions</div>
@@ -40,12 +41,14 @@ export default function SessionTree({ sessions, projects, error, activeTab, onOp
       {error && <p className="err">{error}</p>}
       {!projects && !error && <p style={{ color: 'var(--dim)' }}>Scanning…</p>}
       {projects?.map(p => (
-        <div key={p.path} className="tree-item" style={{ cursor: 'default' }}>
+        // S-4: clicking a project opens its homepage tab
+        <div key={p.path} className={`tree-item${activeTab === projectTabId(p.path) ? ' on' : ''}`}
+          data-project={p.name} onClick={() => onOpenProject(p)}>
           <span className="r1">{p.name}</span>
           <span className="r2">
             {p.phase} · <ProjectMeta p={p} />
           </span>
-          <span className="acts">
+          <span className="acts" onClick={e => e.stopPropagation()}>
             <ProjectActions p={p} onSpawn={onSpawn} />
           </span>
         </div>
