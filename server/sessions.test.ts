@@ -37,8 +37,15 @@ describe('commandFor: whitelisted kinds, cwd jailed to home', () => {
     expect(commandFor({ kind: 'bash', cwd: '/etc' }, cfg)).toEqual({ error: 'cwd outside home' })
   })
   it('S-24: relative cwd resolves against home, not the server process cwd', () => {
-    const r = commandFor({ kind: 'bash', cwd: 'projects' }, cfg)
-    expect(r).toEqual({ file: 'bash', args: ['-l'], cwd: path.join(cfg.home, 'projects') })
+    const name = `.hbui-test-reldir-${process.pid}`
+    const dir = path.join(cfg.home, name)
+    fs.mkdirSync(dir)
+    try {
+      const r = commandFor({ kind: 'bash', cwd: name }, cfg)
+      expect(r).toEqual({ file: 'bash', args: ['-l'], cwd: fs.realpathSync(dir) })
+    } finally {
+      fs.rmdirSync(dir)
+    }
   })
   it('S-24: a symlink under home escaping the jail is rejected', () => {
     const link = path.join(cfg.home, `.hbui-test-escape-${process.pid}`)
