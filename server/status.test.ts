@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import type http from 'node:http'
 import path from 'node:path'
 import WebSocket from 'ws'
+import { hookTargets } from './sessions.js'
 import { bootServer, cfg, spawnBash as spawnBashAt } from './test-helpers.js'
 
 let base: string
@@ -78,6 +79,21 @@ describe('S-25: hook POST with unknown cwd', () => {
     const res = await hook({ cwd: cfg.home, hook_event_name: 'Stop' })
     expect(res.status).toBe(204)
     expect(await statusOf(id)).toBe('running')
+  })
+})
+
+describe('S-8: a claude session outranks bystander terminals at the same cwd', () => {
+  const s = (kind: string, status = 'running') => ({ kind, status, cwd: '/p' }) as never
+  it('flips only claude sessions when one exists', () => {
+    const [bash, claude] = [s('bash'), s('claude')]
+    expect(hookTargets([bash, claude], '/p')).toEqual([claude])
+  })
+  it('falls back to all running sessions when no claude session exists', () => {
+    const [a, b] = [s('bash'), s('bash')]
+    expect(hookTargets([a, b, s('bash', 'exited')], '/p')).toEqual([a, b])
+  })
+  it('matches nothing at other cwds', () => {
+    expect(hookTargets([s('claude')], '/elsewhere')).toEqual([])
   })
 })
 

@@ -141,18 +141,25 @@ sessionsRouter.get('/sessions/events', (req, res) => {
   res.on('error', drop) // a write racing a client abort must not crash the server
 })
 
+/** The sessions a Notification for `cwd` should flip: claude sessions there
+ * when any exist, otherwise every running session there (claude may have been
+ * launched by hand inside a tracked bash terminal). */
+export function hookTargets<S extends Pick<Session, 'cwd' | 'status' | 'kind'>>(
+  all: Iterable<S>, cwd: string,
+): S[] {
+  const running = [...all].filter(s => s.cwd === cwd && s.status === 'running')
+  const claude = running.filter(s => s.kind === 'claude')
+  return claude.length > 0 ? claude : running
+}
+
 /** Claude Code Notification hook lands here; payload carries the session's cwd.
- * Matching is realpath-based (session cwds are stored realpath'd) and not
- * filtered by kind — claude launched inside a tracked bash session counts. */
+ * Matching is realpath-based — session cwds are stored realpath'd. */
 sessionsRouter.post('/hooks/claude', (req, res) => {
-  const event = req.body?.hook_event_name
   let cwd: string | null = null
-  if ((event === undefined || event === 'Notification') && typeof req.body?.cwd === 'string') {
+  if (req.body?.hook_event_name === 'Notification' && typeof req.body?.cwd === 'string') {
     try { cwd = fs.realpathSync(path.resolve(req.body.cwd)) } catch { /* stays null */ }
   }
-  const matches = cwd
-    ? [...sessions.values()].filter(s => s.cwd === cwd && s.status === 'running')
-    : []
+  const matches = cwd ? hookTargets(sessions.values(), cwd) : []
   if (matches.length === 0) {
     // S-25: accepted, logged, nothing changes
     console.log(`hook: no running session for cwd ${req.body?.cwd ?? '(none)'}`)
