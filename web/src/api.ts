@@ -1,6 +1,9 @@
-import type { ProjectInfo, SessionInfo, SpawnKind } from '../../server/types.js'
+import type { ProjectHome, ProjectInfo, SessionInfo, SpawnKind } from '../../server/types.js'
 
-export type { Phase, ProjectInfo, SessionInfo, SpawnKind } from '../../server/types.js'
+export type {
+  ArtifactsInfo, ArtifactState, CiState, CommitRef, IssueRef,
+  Phase, ProjectHome, ProjectInfo, SessionInfo, SpawnKind,
+} from '../../server/types.js'
 export { PHASES } from '../../server/types.js'
 
 async function get<T>(url: string): Promise<T> {
@@ -12,6 +15,8 @@ async function get<T>(url: string): Promise<T> {
 export const getProjects = () => get<ProjectInfo[]>('/api/projects')
 export const getSessions = () => get<SessionInfo[]>('/api/sessions')
 export const getGhStatus = () => get<{ connected: boolean }>('/api/gh')
+export const getProjectHome = (path: string) =>
+  get<ProjectHome>(`/api/projects/home?path=${encodeURIComponent(path)}`)
 
 export async function spawnSession(kind: SpawnKind, cwd?: string): Promise<SessionInfo> {
   const res = await fetch('/api/sessions', {

@@ -1,0 +1,135 @@
+// S-4 / S-21: the project-homepage endpoint aggregates specs artifacts, git
+// history, and gh signals for one project. Fixtures are hermetic git repos;
+// none has a GitHub remote, so every gh-sourced field must degrade per S-20.
+import { beforeAll, describe, expect, it } from 'vitest'
+import express from 'express'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import type http from 'node:http'
+import { AddressInfo } from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import type { Config } from './config.js'
+import { loadConfig } from './config.js'
+import { createHomeRouter, homePathJail, parseCiStatus, scanHome } from './home.js'
+
+function git(cwd: string, ...args: string[]) {
+  execFileSync('git', args, { cwd, stdio: 'ignore' })
+}
+
+function initRepo(dir: string) {
+  mkdirSync(dir, { recursive: true })
+  git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'config', 'user.email', 't@t')
+  git(dir, 'config', 'user.name', 't')
+  writeFileSync(path.join(dir, 'a.txt'), 'a\n')
+  git(dir, 'add', '.')
+  git(dir, 'commit', '-q', '-m', 'first commit')
+}
+
+let cfg: Config
+let app: string
+
+beforeAll(() => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'hbui-home-'))
+  const projectsDir = path.join(root, 'projects')
+  const homeBase = path.join(root, 'home-base')
+  mkdirSync(projectsDir)
+  initRepo(homeBase)
+
+  // tracked project mid-execute with two commits
+  app = path.join(projectsDir, 'app')
+  initRepo(app)
+  mkdirSync(path.join(app, 'specs'))
+  writeFileSync(path.join(app, 'specs', 'stories.md'),
+    '# Stories\n\n- [x] **T-1 — done**\n- [ ] **T-2 — pending story**\n')
+  git(app, 'add', '.')
+  git(app, 'commit', '-q', '-m', 'add stories')
+
+  mkdirSync(path.join(projectsDir, 'plain-dir'))
+  mkdirSync(path.join(projectsDir, '.hidden'))
+
+  cfg = { ...loadConfig({}), projectsDir, homeBase }
+})
+
+describe('S-4: scanHome aggregates everything the homepage tab shows', () => {
+  it('S-4: project info, artifacts, and next story ride together', async () => {
+    const h = await scanHome(app, cfg)
+    expect(h.project).toMatchObject({
+      name: 'app', branch: 'main', phase: 'execute', storiesDone: 1, storiesTotal: 2,
+    })
+    expect(h.artifacts).toMatchObject({ stories: 'filled', nextStory: 'T-2 — pending story' })
+  })
+
+  it('S-4: recent commits come from git log, newest first', async () => {
+    const h = await scanHome(app, cfg)
+    expect(h.commits.length).toBe(2)
+    expect(h.commits[0]).toMatchObject({ subject: 'add stories' })
+    expect(h.commits[1]).toMatchObject({ subject: 'first commit' })
+    for (const c of h.commits) {
+      expect(c.hash).toMatch(/^[0-9a-f]{7,}$/)
+      expect(c.age.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('S-4/S-20: when gh cannot answer, ready issues and CI state are null', async () => {
+    const h = await scanHome(app, cfg) // no GitHub remote → gh errors
+    expect(h.readyIssues).toBeNull()
+    expect(h.ci).toBeNull()
+  })
+
+  it('S-21: a specs-less non-git dir still yields git state and empty history', async () => {
+    const h = await scanHome(path.join(cfg.projectsDir, 'plain-dir'), cfg)
+    expect(h.artifacts).toBeNull()
+    expect(h.project).toMatchObject({ branch: null, dirty: false, phase: 'untracked' })
+    expect(h.commits).toEqual([])
+  })
+})
+
+describe('S-4: parseCiStatus maps the combined-status payload to a chip state', () => {
+  const payload = (state: string, total = 3) => JSON.stringify({ state, total_count: total })
+  it('S-4: success → pass, failure/error → fail, pending → pending', () => {
+    expect(parseCiStatus(payload('success'))).toBe('pass')
+    expect(parseCiStatus(payload('failure'))).toBe('fail')
+    expect(parseCiStatus(payload('error'))).toBe('fail')
+    expect(parseCiStatus(payload('pending'))).toBe('pending')
+  })
+  it('S-4: zero statuses or garbage → null (chip renders as unknown)', () => {
+    expect(parseCiStatus(payload('pending', 0))).toBeNull()
+    expect(parseCiStatus('not json')).toBeNull()
+    expect(parseCiStatus(null)).toBeNull()
+  })
+})
+
+describe('S-4: the endpoint only serves scanned roots (homeBase + projects children)', () => {
+  it('S-4: jail admits home-base and direct project children, nothing else', () => {
+    expect(homePathJail(cfg.homeBase, cfg)).toBe(cfg.homeBase)
+    expect(homePathJail(app, cfg)).toBe(app)
+    expect(homePathJail(path.join(cfg.projectsDir, 'app', '..', 'app'), cfg)).toBe(app)
+    expect(homePathJail('/etc', cfg)).toBeNull()
+    expect(homePathJail(cfg.projectsDir, cfg)).toBeNull()
+    expect(homePathJail(path.join(cfg.projectsDir, 'app', 'specs'), cfg)).toBeNull()
+    expect(homePathJail(path.join(cfg.projectsDir, '.hidden'), cfg)).toBeNull()
+    expect(homePathJail(path.join(cfg.projectsDir, '..'), cfg)).toBeNull()
+  })
+
+  it('S-4/S-21: GET /api/projects/home serves a jailed path, 400s the rest', async () => {
+    const server: http.Server = express().use('/api', createHomeRouter(cfg)).listen(0, '127.0.0.1')
+    await new Promise(r => server.once('listening', r))
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    try {
+      const ok = await fetch(`${base}/api/projects/home?path=${encodeURIComponent(app)}`)
+      expect(ok.status).toBe(200)
+      const h = await ok.json()
+      expect(h.project.name).toBe('app')
+      expect(h.artifacts.nextStory).toBe('T-2 — pending story')
+
+      expect((await fetch(`${base}/api/projects/home?path=/etc`)).status).toBe(400)
+      expect((await fetch(`${base}/api/projects/home`)).status).toBe(400)
+      const gone = path.join(cfg.projectsDir, 'no-such-project')
+      expect((await fetch(`${base}/api/projects/home?path=${encodeURIComponent(gone)}`)).status).toBe(404)
+    } finally {
+      server.close()
+    }
+  })
+})

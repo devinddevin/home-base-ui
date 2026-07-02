@@ -10,9 +10,10 @@ interface Props {
   ghConnected: boolean
   onSpawn: (kind: SpawnKind, cwd: string) => void
   onOpenSession: (id: string) => void
+  onOpenProject: (p: ProjectInfo) => void
 }
 
-export default function Overview({ projects, sessions, error, ghConnected, onSpawn, onOpenSession }: Props) {
+export default function Overview({ projects, sessions, error, ghConnected, onSpawn, onOpenSession, onOpenProject }: Props) {
   const waiting = sessions.filter(s => s.status === 'waiting')
 
   return (
@@ -35,7 +36,8 @@ export default function Overview({ projects, sessions, error, ghConnected, onSpa
           return (
             <div key={p.path} className="ov-card" data-phase={p.phase}>
               <div className="hd">
-                <span className="nm">{p.name}</span>
+                {/* S-4: card title opens the project homepage tab */}
+                <span className="nm link" onClick={() => onOpenProject(p)}>{p.name}</span>
                 <span className={`ph${p.phase === 'untracked' ? ' untracked' : ''}`}>{p.phase}</span>
               </div>
               {at >= 0 && (

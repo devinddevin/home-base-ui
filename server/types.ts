@@ -16,6 +16,38 @@ export interface SessionInfo {
   status: SessionStatus
 }
 
+export type ArtifactState = 'filled' | 'template' | 'missing'
+
+/** Per-artifact specs/ status for the homepage pipeline (S-4). */
+export interface ArtifactsInfo {
+  prd: ArtifactState
+  architecture: ArtifactState
+  /** filled = ≥1 real S-n / T-n; template = file exists with none yet. */
+  spec: ArtifactState
+  stories: ArtifactState
+  specCount: number
+  /** First unchecked real story, "T-n — title"; null when none remain. */
+  nextStory: string | null
+}
+
+export type CiState = 'pass' | 'fail' | 'pending'
+
+export interface IssueRef { number: number; title: string }
+
+export interface CommitRef { hash: string; subject: string; age: string }
+
+/** Everything the project-homepage tab renders in one response (S-4, S-21). */
+export interface ProjectHome {
+  project: ProjectInfo
+  /** null = untracked, no specs/ directory (S-21). */
+  artifacts: ArtifactsInfo | null
+  /** null = unknown — gh down, no remote, or no statuses reported yet. */
+  ci: CiState | null
+  /** null = gh could not answer (S-20); [] = it answered "none". */
+  readyIssues: IssueRef[] | null
+  commits: CommitRef[]
+}
+
 export interface ProjectInfo {
   name: string
   path: string

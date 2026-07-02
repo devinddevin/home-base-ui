@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getGhStatus, getProjects, getSessions, spawnSession, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
 import Overview from './Overview.js'
+import ProjectHome from './ProjectHome.js'
 import { createSessionStore } from './sessionStore.js'
 import SessionTree, { StatusDot, titleFor } from './SessionTree.js'
 import TerminalView from './TerminalView.js'
 
 const OVERVIEW = 'overview'
 
-interface Tab { sessionId: string; title: string }
+type Tab =
+  | { kind: 'session'; id: string; title: string }
+  | { kind: 'project'; id: string; path: string; title: string }
+
+const sessionTab = (s: SessionInfo): Tab =>
+  ({ kind: 'session', id: s.id, title: titleFor(s.kind, s.cwd) })
+const projectTabId = (path: string) => `proj:${path}`
 
 export default function App() {
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
@@ -35,33 +42,39 @@ export default function App() {
       if (live.length === 0) return
       setTabs(t => [
         ...t,
-        ...live
-          .filter(s => !t.some(x => x.sessionId === s.id))
-          .map(s => ({ sessionId: s.id, title: titleFor(s.kind, s.cwd) })),
+        ...live.filter(s => !t.some(x => x.id === s.id)).map(sessionTab),
       ])
     }).catch(() => { /* sessions list is cosmetic at boot; terminals still work */ })
   }, [])
 
   const openSession = (id: string) => {
     const s = sessions.find(x => x.id === id)
-    setTabs(t => t.some(x => x.sessionId === id)
+    setTabs(t => t.some(x => x.id === id)
       ? t
-      : [...t, { sessionId: id, title: s ? titleFor(s.kind, s.cwd) : id }])
+      : [...t, s ? sessionTab(s) : { kind: 'session', id, title: id }])
+    setActiveTab(id)
+  }
+  // S-4: clicking a project opens its homepage as a tab.
+  const openProject = (p: ProjectInfo) => {
+    const id = projectTabId(p.path)
+    setTabs(t => t.some(x => x.id === id)
+      ? t
+      : [...t, { kind: 'project', id, path: p.path, title: `${p.name} ⌂` }])
     setActiveTab(id)
   }
   const spawn = async (kind: SpawnKind, cwd?: string) => {
     try {
       const s = await spawnSession(kind, cwd)
-      setTabs(t => [...t, { sessionId: s.id, title: titleFor(s.kind, s.cwd) }])
+      setTabs(t => [...t, sessionTab(s)])
       setActiveTab(s.id)
     } catch (e) {
       setError(String(e))
     }
   }
-  const closeTab = (sessionId: string) => {
+  const closeTab = (id: string) => {
     setTabs(t => {
-      const rest = t.filter(x => x.sessionId !== sessionId)
-      if (activeTab === sessionId) setActiveTab(rest.length ? rest[rest.length - 1]!.sessionId : OVERVIEW)
+      const rest = t.filter(x => x.id !== id)
+      if (activeTab === id) setActiveTab(rest.length ? rest[rest.length - 1]!.id : OVERVIEW)
       return rest
     })
   }
@@ -84,6 +97,7 @@ export default function App() {
         error={error}
         activeTab={activeTab}
         onOpenSession={openSession}
+        onOpenProject={openProject}
         onSpawn={spawn}
       />
 
@@ -93,13 +107,14 @@ export default function App() {
             ⌂ Overview
           </button>
           {tabs.map(t => {
-            const st = statusOf(t.sessionId)
+            const st = t.kind === 'session' ? statusOf(t.id) : undefined
             return (
-              <button key={t.sessionId} className={`tab${t.sessionId === activeTab ? ' on' : ''}`}
-                data-session-id={t.sessionId} onClick={() => setActiveTab(t.sessionId)}>
+              <button key={t.id} className={`tab${t.id === activeTab ? ' on' : ''}`}
+                data-tab-id={t.id} data-session-id={t.kind === 'session' ? t.id : undefined}
+                onClick={() => setActiveTab(t.id)}>
                 {st && <StatusDot status={st} />}
                 {t.title}
-                <span className="x" onClick={e => { e.stopPropagation(); closeTab(t.sessionId) }}>✕</span>
+                <span className="x" onClick={e => { e.stopPropagation(); closeTab(t.id) }}>✕</span>
               </button>
             )
           })}
@@ -114,11 +129,16 @@ export default function App() {
               ghConnected={ghUp}
               onSpawn={spawn}
               onOpenSession={openSession}
+              onOpenProject={openProject}
             />
           )}
-          {tabs.map(t => (
-            <TerminalView key={t.sessionId} sessionId={t.sessionId} active={t.sessionId === activeTab} />
-          ))}
+          {tabs.map(t => t.kind === 'session'
+            ? <TerminalView key={t.id} sessionId={t.id} active={t.id === activeTab} />
+            : (
+              <div key={t.id} className="ph-host" hidden={t.id !== activeTab}>
+                <ProjectHome path={t.path} ghConnected={ghUp} onSpawn={spawn} />
+              </div>
+            ))}
         </div>
 
         <div className="statusbar">

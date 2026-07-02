@@ -5,7 +5,7 @@
  * template bodies are _italic_ or a lone <angle-bracket> token. */
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { Phase } from './types.js'
+import type { ArtifactState, ArtifactsInfo, Phase } from './types.js'
 
 const read = async (p: string): Promise<string | null> => {
   try { return await fs.readFile(p, 'utf8') } catch { return null }
@@ -27,9 +27,9 @@ const normalize = (text: string, name: string): string =>
 /** Spec/story ID entry: a list item (dash/star/ordered), optional checkbox,
  * then the ID — bold is the template idiom but not required. Bare non-list
  * mentions stay excluded (see architecture.md: raw ID hits rejected).
- * Captures: [1] checkbox char (undefined = no checkbox), [2] ID kind,
- * [3] the rest of the line (title/body). */
-const ID_LINE = /^(?:[-*]|\d+\.)\s*(?:\[([ xX])\]\s*)?(?:\*\*)?([ST])-\d+(?:\*\*)?\s*(?:[—–-]+\s*)?(.*)$/
+ * Captures: [1] checkbox char (undefined = no checkbox), [2] the full ID,
+ * [3] ID kind, [4] the rest of the line (title/body). */
+const ID_LINE = /^(?:[-*]|\d+\.)\s*(?:\[([ xX])\]\s*)?(?:\*\*)?(([ST])-\d+)(?:\*\*)?\s*(?:[—–-]+\s*)?(.*)$/
 
 /** Template examples keep the placeholder idiom: an _italic_ body, or a
  * title that is a single <token> (`**T-1 — <title>**`). A real title that
@@ -39,14 +39,18 @@ const isPlaceholderBody = (rest: string): boolean => {
   return /^_.*_\.?$/.test(body) || /^<[^>]+>$/.test(body)
 }
 
-interface IdLine { checked: boolean | null }
+interface IdLine { checked: boolean | null; id: string; title: string }
 
 const realIdLines = (text: string | null, kind: 'S' | 'T'): IdLine[] => {
   const out: IdLine[] = []
   for (const raw of (text ?? '').split('\n')) {
     const m = raw.trim().match(ID_LINE)
-    if (!m || m[2] !== kind || isPlaceholderBody(m[3] ?? '')) continue
-    out.push({ checked: m[1] === undefined ? null : m[1].toLowerCase() === 'x' })
+    if (!m || m[3] !== kind || isPlaceholderBody(m[4] ?? '')) continue
+    out.push({
+      checked: m[1] === undefined ? null : m[1].toLowerCase() === 'x',
+      id: m[2]!,
+      title: (m[4] ?? '').replace(/\*\*/g, '').trim(),
+    })
   }
   return out
 }
@@ -114,4 +118,42 @@ export async function analyzeSpecs(dir: string, templatesSpecsDir: string): Prom
 
 export async function detectPhase(dir: string, templatesSpecsDir: string): Promise<Phase> {
   return (await analyzeSpecs(dir, templatesSpecsDir)).phase
+}
+
+/** S-4: per-artifact detail for the homepage pipeline. Null = untracked (S-21).
+ * Prose artifacts compare against their template; ID artifacts are "filled"
+ * once they hold at least one real (non-placeholder) S-n / T-n. */
+export async function analyzeArtifacts(
+  dir: string, templatesSpecsDir: string,
+): Promise<ArtifactsInfo | null> {
+  const specs = path.join(dir, 'specs')
+  try {
+    if (!(await fs.stat(specs)).isDirectory()) return null
+  } catch { return null }
+
+  const name = path.basename(dir)
+  const [prd, arch, spec, stories] = await Promise.all([
+    read(path.join(specs, 'PRD.md')),
+    read(path.join(specs, 'architecture.md')),
+    read(path.join(specs, 'SPEC.md')),
+    read(path.join(specs, 'stories.md')),
+  ])
+  const proseState = async (text: string | null, tplName: string): Promise<ArtifactState> =>
+    text === null
+      ? 'missing'
+      : (await isFilled(text, path.join(templatesSpecsDir, tplName), name)) ? 'filled' : 'template'
+  const idState = (text: string | null, lines: IdLine[]): ArtifactState =>
+    text === null ? 'missing' : lines.length > 0 ? 'filled' : 'template'
+
+  const specLines = realIdLines(spec, 'S')
+  const storyLines = realIdLines(stories, 'T')
+  const next = storyLines.find(l => l.checked !== true)
+  return {
+    prd: await proseState(prd, 'PRD.md'),
+    architecture: await proseState(arch, 'architecture.md'),
+    spec: idState(spec, specLines),
+    stories: idState(stories, storyLines),
+    specCount: specLines.length,
+    nextStory: next ? (next.title ? `${next.id} — ${next.title}` : next.id) : null,
+  }
 }
