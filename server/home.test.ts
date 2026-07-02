@@ -96,28 +96,30 @@ describe('S-4: scanHome aggregates everything the homepage tab shows', () => {
   })
 })
 
-describe('S-4: pickIssues prefers ready-labeled issues (triage-labels.md)', () => {
-  const issue = (number: number, ...labels: string[]) =>
-    ({ number, title: `t${number}`, labels: labels.map(name => ({ name })) })
+describe('S-4: pickIssues merges the ready-label queries (triage-labels.md)', () => {
+  const issues = (...numbers: number[]) =>
+    JSON.stringify(numbers.map(number => ({ number, title: `t${number}` })))
 
-  it('S-4: ready-for-* labeled issues are the ready set, capped at 5', () => {
-    const all = [issue(1), issue(2, 'ready-for-agent'), issue(3, 'bug'),
-      issue(4, 'ready-for-human'), issue(5), issue(6, 'ready-for-agent'),
-      issue(7, 'ready-for-agent'), issue(8, 'ready-for-agent'), issue(9, 'ready-for-agent')]
-    const picked = pickIssues(JSON.stringify(all))
+  it('S-4: ready lists merge, dedupe, sort newest-first, cap at 5', () => {
+    const picked = pickIssues([issues(8, 3, 1), issues(9, 8, 2, 12, 4)], issues(99))
     expect(picked?.curated).toBe(true)
-    expect(picked?.list.map(i => i.number)).toEqual([2, 4, 6, 7, 8])
-    expect(picked?.list[0]).toEqual({ number: 2, title: 't2' })
+    expect(picked?.list.map(i => i.number)).toEqual([12, 9, 8, 4, 3])
+    expect(picked?.list[0]).toEqual({ number: 12, title: 't12' })
   })
 
-  it('S-4: no ready labels → newest open issues, marked uncurated', () => {
-    const picked = pickIssues(JSON.stringify([issue(1, 'bug'), issue(2)]))
-    expect(picked).toEqual({ curated: false, list: [{ number: 1, title: 't1' }, { number: 2, title: 't2' }] })
+  it('S-4: no ready-labeled issues → newest open fallback, marked uncurated', () => {
+    expect(pickIssues([issues(), issues()], issues(7, 5))).toEqual({
+      curated: false, list: [{ number: 7, title: 't7' }, { number: 5, title: 't5' }],
+    })
   })
 
-  it('S-20: gh failure or garbage → null', () => {
-    expect(pickIssues(null)).toBeNull()
-    expect(pickIssues('not json')).toBeNull()
+  it('S-4: a failed ready query does not sink a working fallback', () => {
+    expect(pickIssues([null, 'garbage'], issues(3))?.list).toEqual([{ number: 3, title: 't3' }])
+  })
+
+  it('S-20: gh failure or garbage across the board → null', () => {
+    expect(pickIssues([null, null], null)).toBeNull()
+    expect(pickIssues([null], 'not json')).toBeNull()
   })
 })
 

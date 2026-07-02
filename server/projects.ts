@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
 import { analyzeArtifacts, analyzeSpecs } from './phase.js'
-import type { CiState, ProjectHome, ProjectInfo, ProjectIssues, ProjectRoot } from './types.js'
+import type { CiState, IssueRef, ProjectHome, ProjectInfo, ProjectIssues, ProjectRoot } from './types.js'
 
 const run = promisify(execFile)
 
@@ -127,11 +127,15 @@ export async function scanHome(dir: string, cfg: Config = CONFIG): Promise<Proje
   let issues: ProjectIssues | null = null
   let ci: CiState | null = null
   if (project.branch !== null) {
-    const [issuesOut, statusOut] = await Promise.all([
-      gh(dir, 'issue', 'list', '--json', 'number,title,labels', '--limit', '30'),
+    // ready labels are queried directly — filtering a windowed list instead
+    // would miss ready issues older than the window (judge finding)
+    const [statusOut, allOut, ...readyOuts] = await Promise.all([
       gh(dir, 'api', `repos/{owner}/{repo}/commits/${encodeURIComponent(project.branch)}/status`),
+      gh(dir, 'issue', 'list', '--json', 'number,title', '--limit', '5'),
+      ...READY_LABELS.map(label =>
+        gh(dir, 'issue', 'list', '--label', label, '--json', 'number,title', '--limit', '30')),
     ])
-    issues = pickIssues(issuesOut)
+    issues = pickIssues(readyOuts, allOut)
     ci = parseCiStatus(statusOut)
   }
   return { project, artifacts, ci, issues, commits }
@@ -141,16 +145,25 @@ export async function scanHome(dir: string, cfg: Config = CONFIG): Promise<Proje
  * docs/agents/triage-labels.md. Projects that don't label fall back to the
  * newest open issues, flagged uncurated so the UI titles the panel honestly. */
 const READY_LABELS = ['ready-for-agent', 'ready-for-human']
-export function pickIssues(out: string | null): ProjectIssues | null {
-  if (out === null) return null
-  try {
-    const all = JSON.parse(out) as { number: number; title: string; labels?: { name: string }[] }[]
-    const ready = all.filter(i => i.labels?.some(l => READY_LABELS.includes(l.name)))
+export function pickIssues(
+  readyOuts: Array<string | null>, allOut: string | null,
+): ProjectIssues | null {
+  const parse = (out: string | null): IssueRef[] | null => {
+    if (out === null) return null
+    try {
+      return (JSON.parse(out) as IssueRef[]).map(({ number, title }) => ({ number, title }))
+    } catch { return null }
+  }
+  const ready = new Map<number, IssueRef>()
+  for (const out of readyOuts) for (const i of parse(out) ?? []) ready.set(i.number, i)
+  if (ready.size > 0) {
     return {
-      curated: ready.length > 0,
-      list: (ready.length > 0 ? ready : all).slice(0, 5).map(({ number, title }) => ({ number, title })),
+      curated: true,
+      list: [...ready.values()].sort((a, b) => b.number - a.number).slice(0, 5),
     }
-  } catch { return null }
+  }
+  const all = parse(allOut)
+  return all === null ? null : { curated: false, list: all.slice(0, 5) }
 }
 
 export function createProjectsRouter(cfg: Config = CONFIG): Router {
