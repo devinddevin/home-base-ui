@@ -1,23 +1,33 @@
-import { useEffect, useState } from 'react'
-import { getProjects, getSessions, spawnSession, type ProjectInfo, type SpawnKind } from './api.js'
+import { useEffect, useMemo, useState } from 'react'
+import { getProjects, getSessions, spawnSession, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
+import { createSessionStore } from './sessionStore.js'
+import SessionTree, { StatusDot, titleFor } from './SessionTree.js'
 import TerminalView from './TerminalView.js'
 
-interface Tab { sessionId: string; title: string }
+const OVERVIEW = 'overview'
 
-const basename = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
-const titleFor = (kind: SpawnKind, cwd: string) => `${kind} · ${basename(cwd)}`
+interface Tab { sessionId: string; title: string }
 
 export default function App() {
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tabs, setTabs] = useState<Tab[]>([])
-  const [activeTab, setActiveTab] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<string>(OVERVIEW)
+
+  // S-5: one SSE subscription mirrors session status into the tree — no polling.
+  const store = useMemo(() => createSessionStore(), [])
+  const [sessions, setSessions] = useState<SessionInfo[]>([])
+  useEffect(() => {
+    const unsub = store.subscribe(() => setSessions(store.sessions()))
+    setSessions(store.sessions())
+    return () => { unsub(); store.dispose() }
+  }, [store])
 
   useEffect(() => {
     getProjects().then(setProjects).catch(e => setError(String(e)))
     // S-6: a reload reattaches to whatever is still running server-side.
-    getSessions().then(sessions => {
-      const running = sessions.filter(s => s.status === 'running')
+    getSessions().then(list => {
+      const running = list.filter(s => s.status === 'running')
       if (running.length === 0) return
       setTabs(t => [
         ...t,
@@ -25,14 +35,20 @@ export default function App() {
           .filter(s => !t.some(x => x.sessionId === s.id))
           .map(s => ({ sessionId: s.id, title: titleFor(s.kind, s.cwd) })),
       ])
-      setActiveTab(a => a ?? running[0]!.id)
     }).catch(() => { /* sessions list is cosmetic at boot; terminals still work */ })
   }, [])
 
-  const openTerminal = async (kind: SpawnKind, title: string, cwd?: string) => {
+  const openSession = (id: string) => {
+    const s = sessions.find(x => x.id === id)
+    setTabs(t => t.some(x => x.sessionId === id)
+      ? t
+      : [...t, { sessionId: id, title: s ? titleFor(s.kind, s.cwd) : id }])
+    setActiveTab(id)
+  }
+  const spawn = async (kind: SpawnKind, cwd?: string) => {
     try {
       const s = await spawnSession(kind, cwd)
-      setTabs(t => [...t, { sessionId: s.id, title }])
+      setTabs(t => [...t, { sessionId: s.id, title: titleFor(s.kind, s.cwd) }])
       setActiveTab(s.id)
     } catch (e) {
       setError(String(e))
@@ -41,63 +57,83 @@ export default function App() {
   const closeTab = (sessionId: string) => {
     setTabs(t => {
       const rest = t.filter(x => x.sessionId !== sessionId)
-      if (activeTab === sessionId) setActiveTab(rest.length ? rest[rest.length - 1]!.sessionId : null)
+      if (activeTab === sessionId) setActiveTab(rest.length ? rest[rest.length - 1]!.sessionId : OVERVIEW)
       return rest
     })
   }
 
+  const statusOf = (id: string) => sessions.find(s => s.id === id)?.status
+  const waiting = sessions.filter(s => s.status === 'waiting').length
+  const live = sessions.filter(s => s.status !== 'exited').length
+
   return (
-    <div style={{ display: 'flex', height: '100vh' }}>
-      <nav style={{ width: 280, borderRight: '1px solid var(--border)', padding: 16, overflowY: 'auto' }}>
-        <h1 style={{ color: 'var(--bright)', fontSize: 16, marginBottom: 12 }}>⌂ Home Base</h1>
-        <button onClick={() => openTerminal('bash', titleFor('bash', '~'))} style={btn}>⬒ Terminal</button>
-        {error && <p style={{ color: '#e5484d', fontSize: 12 }}>{error}</p>}
-        {!projects && !error && <p style={{ color: 'var(--dim)' }}>Scanning…</p>}
-        {projects?.map(p => (
-          <div key={p.path} style={{
-            background: 'var(--bg1)', border: '1px solid var(--border)',
-            borderRadius: 10, padding: '8px 12px', marginTop: 8,
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <strong style={{ color: 'var(--bright)', fontSize: 13 }}>{p.name}</strong>
-              <span style={{ color: 'var(--accent)', fontSize: 10, textTransform: 'uppercase' }}>{p.phase}</span>
-            </div>
-            <div style={{ color: 'var(--dim)', fontSize: 11, margin: '2px 0 6px' }}>
-              {p.branch ?? 'no git'}{p.dirty ? ' ●' : ''}{p.ahead ? ` · ${p.ahead}↑` : ''}
-              {p.openIssues != null ? ` · ${p.openIssues} issues` : ' · —'}
-            </div>
-            <button onClick={() => openTerminal('claude', titleFor('claude', p.path), p.path)} style={btnSm}>✦ Claude</button>
-            <button onClick={() => openTerminal('bash', titleFor('bash', p.path), p.path)} style={btnSm}>⬒ Shell</button>
-          </div>
-        ))}
-      </nav>
-      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <div style={{ display: 'flex', gap: 4, padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>
-          {tabs.map(t => (
-            <span key={t.sessionId} onClick={() => setActiveTab(t.sessionId)} style={{
-              padding: '4px 10px', borderRadius: 7, fontSize: 12, cursor: 'pointer',
-              background: t.sessionId === activeTab ? 'var(--bg1)' : 'transparent',
-              border: `1px solid ${t.sessionId === activeTab ? 'var(--border)' : 'transparent'}`,
-              color: t.sessionId === activeTab ? 'var(--bright)' : 'var(--dim)',
-            }}>
-              {t.title}
-              <span onClick={e => { e.stopPropagation(); closeTab(t.sessionId) }} style={{ marginLeft: 8 }}>✕</span>
-            </span>
-          ))}
-          {tabs.length === 0 && <span style={{ color: 'var(--dim)', fontSize: 12, padding: 4 }}>no terminals — open one on the left</span>}
+    <div className="shell">
+      <div className="act">
+        <button className={activeTab === OVERVIEW ? 'on' : ''} title="Overview" onClick={() => setActiveTab(OVERVIEW)}>⌂</button>
+        <button title="New terminal (~)" onClick={() => spawn('bash')}>🖥</button>
+        <button className="spacer" title="Help — not built yet" disabled>?</button>
+      </div>
+
+      <SessionTree
+        sessions={sessions}
+        projects={projects}
+        error={error}
+        activeTab={activeTab}
+        onOpenSession={openSession}
+        onSpawn={spawn}
+      />
+
+      <main className="stage">
+        <div className="tabs">
+          <button className={`tab${activeTab === OVERVIEW ? ' on' : ''}`} onClick={() => setActiveTab(OVERVIEW)}>
+            ⌂ Overview
+          </button>
+          {tabs.map(t => {
+            const st = statusOf(t.sessionId)
+            return (
+              <button key={t.sessionId} className={`tab${t.sessionId === activeTab ? ' on' : ''}`}
+                data-session-id={t.sessionId} onClick={() => setActiveTab(t.sessionId)}>
+                {st && <StatusDot status={st} />}
+                {t.title}
+                <span className="x" onClick={e => { e.stopPropagation(); closeTab(t.sessionId) }}>✕</span>
+              </button>
+            )
+          })}
         </div>
-        <div style={{ flex: 1, position: 'relative' }}>
+
+        <div className="stage-body">
+          {activeTab === OVERVIEW && (
+            <div className="ov">
+              <div className="ov-grid">
+                {projects?.map(p => (
+                  <div key={p.path} className="ov-card">
+                    <div className="hd">
+                      <span className="nm">{p.name}</span>
+                      <span className="ph">{p.phase}</span>
+                    </div>
+                    <div className="meta">
+                      {p.branch ?? 'no git'}{p.dirty ? ' ●' : ''}{p.ahead ? ` · ${p.ahead}↑` : ''}
+                      {p.openIssues != null ? ` · ${p.openIssues} issues` : ' · —'}
+                    </div>
+                    <button onClick={() => spawn('claude', p.path)}>✦ Claude</button>
+                    <button onClick={() => spawn('bash', p.path)}>⬒ Shell</button>
+                  </div>
+                ))}
+              </div>
+              {error && <p className="err">{error}</p>}
+            </div>
+          )}
           {tabs.map(t => (
             <TerminalView key={t.sessionId} sessionId={t.sessionId} active={t.sessionId === activeTab} />
           ))}
+        </div>
+
+        <div className="statusbar">
+          <span className="ok">● {live} session{live === 1 ? '' : 's'}</span>
+          {waiting > 0 && <span className="warn">{waiting} waiting</span>}
+          <span className="right">theme: midnight</span>
         </div>
       </main>
     </div>
   )
 }
-
-const btn: React.CSSProperties = {
-  width: '100%', padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border)',
-  background: 'var(--bg1)', color: 'var(--text)', cursor: 'pointer', textAlign: 'left',
-}
-const btnSm: React.CSSProperties = { ...btn, width: 'auto', padding: '3px 9px', fontSize: 11, marginRight: 6 }

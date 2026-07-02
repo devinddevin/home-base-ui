@@ -68,11 +68,14 @@ const eventClients = new Set<Response>()
 
 const infoOf = ({ id, kind, cwd, status }: Session): SessionInfo => ({ id, kind, cwd, status })
 
+function broadcast(frame: string): void {
+  for (const res of eventClients) res.write(frame)
+}
+
 function setStatus(session: Session, status: SessionInfo['status']): void {
   if (session.status === status) return
   session.status = status
-  const frame = `data: ${JSON.stringify(infoOf(session))}\n\n`
-  for (const res of eventClients) res.write(frame)
+  broadcast(`data: ${JSON.stringify(infoOf(session))}\n\n`)
 }
 
 function sendExit(ws: WebSocket, code: number | null): void {
@@ -107,6 +110,8 @@ sessionsRouter.post('/sessions', (req, res) => {
     buffer: new OutputBuffer(), sockets: new Set(), exitCode: null,
   }
   sessions.set(session.id, session)
+  // The tree renders from the SSE mirror (S-5), so creation must push too.
+  broadcast(`data: ${JSON.stringify(infoOf(session))}\n\n`)
   // One pty subscription per session: the buffer is the source of truth for
   // replay (S-6/S-22); attached sockets get the same bytes live.
   proc.onData(d => {
@@ -121,8 +126,10 @@ sessionsRouter.post('/sessions', (req, res) => {
     // Lifecycle policy (deferred here from T-3): keep recent exited sessions
     // for scrollback, drop the oldest beyond the cap so buffers are freed.
     const exited = [...sessions.values()].filter(s => s.status === 'exited')
-    for (const old of exited.slice(0, Math.max(0, exited.length - EXITED_RETAIN)))
+    for (const old of exited.slice(0, Math.max(0, exited.length - EXITED_RETAIN))) {
       sessions.delete(old.id)
+      broadcast(`event: removed\ndata: ${JSON.stringify({ id: old.id })}\n\n`)
+    }
   })
   res.status(201).json({ id: session.id, kind: session.kind, cwd: session.cwd, status: session.status })
 })

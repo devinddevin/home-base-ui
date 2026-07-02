@@ -114,6 +114,9 @@ describe('S-8: hook cwd matching is realpath-based', () => {
 
 describe('exited sessions are capped, not hoarded', () => {
   it('only the most recent exited sessions survive', async () => {
+    // S-5: the client store must also drop evicted sessions (removed frames)
+    const { createSessionStore } = await import('../web/src/sessionStore.js')
+    const store = createSessionStore(base)
     const ids: string[] = []
     for (let i = 0; i < 25; i++) ids.push(await spawnBash())
     await Promise.all(ids.map(id => new Promise<void>((resolve, reject) => {
@@ -135,6 +138,12 @@ describe('exited sessions are capped, not hoarded', () => {
     // the survivors are the most recent, and the oldest are gone
     expect(list.some((s: { id: string }) => s.id === ids[0])).toBe(false)
     expect(list.some((s: { id: string }) => s.id === ids.at(-1))).toBe(true)
+    // the live store mirrored the eviction — no ghost tree entries
+    for (let i = 0; i < 100 && store.sessions().some(s => s.id === ids[0]); i++)
+      await new Promise(r => setTimeout(r, 50))
+    expect(store.sessions().some(s => s.id === ids[0])).toBe(false)
+    expect(store.sessions().some(s => s.id === ids.at(-1))).toBe(true)
+    store.dispose()
   }, 30000)
 })
 
