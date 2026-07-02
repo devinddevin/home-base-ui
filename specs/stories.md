@@ -5,19 +5,110 @@
 > record. One story ≈ one PR. Keep each independently verifiable.
 > Story IDs are `T-n` (tasks); spec behavior IDs are `S-n` — don't mix them.
 
-## Milestone: _v0 — walking skeleton_
-- [ ] **T-1 — <title>**
-  - Covers: _S-1, S-2 (spec IDs this story implements)_
-  - Verified by: _the observable check that proves it works._
-  - Depends on: _none_
-- [ ] **T-2 — <title>**
-  - Covers: _…_
-  - Verified by: _…_
+## Milestone 1: walking skeleton
+- [ ] **T-1 — Repo skeleton, loopback server, projects API, minimal shell** (M)
+  - Covers: S-1, S-2
+  - Verified by: guardrails ci green locally + Actions; `COCKPIT_PORT=5321 npm start`
+    lists projects in a browser while the old cockpit still runs on 4321.
+  - Depends on: none
+  - Notes: add eslint flat config (guardrails lists it; none exists). Port
+    `config.ts` / `projects.ts`(+tests) / `api.ts` from old cockpit. Day-one lint
+    rule: no fs writes outside future `prefs.ts` (keeps S-52 testable).
+- [ ] **T-2 — Session registry v1: spawn whitelist, WS attach, first terminal** (M)
+  - Covers: S-24
+  - Verified by: terminal echoes input; non-whitelisted kind → 400, nothing spawned;
+    guardrails `failMode` flipped to block and CI rejects a red commit.
   - Depends on: T-1
+  - Notes: registry keyed by id (Map, not closure-per-socket); port `commandFor()`
+    (kinds `bash|claude|task|scaffold`, cwd jailed to `$HOME`). `specCoverage`
+    stays warn until T-14.
+
+## Milestone 2: durable sessions & status
+- [ ] **T-3 — Durable attach: ring buffer, reattach replay, reconnect backoff** (L)
+  - Covers: S-6, S-22
+  - Verified by: hard-refresh keeps a running `top` with ≥5k lines of scrollback;
+    server-side WS kill → client backoff + banner + replay of missed output.
+  - Depends on: T-2
+  - Notes: RISK #1 — prototype the replay→live seam first (no gap/duplicate;
+    chunked xterm write; memory at 10 sessions).
+- [ ] **T-4 — Status lifecycle, hook endpoint, scaffold hook wiring** (M)
+  - Covers: S-9, S-25
+  - Verified by: hook curl flips a session to `waiting` on the live event stream;
+    input flips it back; unknown-cwd POST → 204 + log, no state change.
+  - Depends on: T-3
+  - Notes: first-class WS/SSE session-event channel (S-5/S-8 ride on it — no
+    polling). Cross-repo: Notification hook into `~/home-base/templates` +
+    retrofit helper, port read from `${COCKPIT_PORT:-4321}`.
+
+## Milestone 3: Command Deck
+- [ ] **T-5 — Shell frame: activity bar, session tree, tabs, status bar, Midnight** (L)
+  - Covers: S-5
+  - Verified by: session exits in-terminal → tree glyph flips without reload;
+    frame matches `docs/design/mockups/home-hybrid.html`.
+  - Depends on: T-4
+- [ ] **T-6 — Phase detection engine** (M)
+  - Covers: S-3
+  - Verified by: fixture trees produce all 7 phases per S-3's table;
+    `/api/projects` shows sane phases for the real `~/projects` set.
+  - Depends on: T-1 (parallelizable with T-3..T-5)
+  - Notes: RISK #2 — run heuristic over real projects first; template drift may
+    need a placeholder-marker fallback (architecture.md edit, never a SPEC edit).
+- [ ] **T-7 — Overview screen: phase cards, needs-you strip shell, gh degradation** (M)
+  - Covers: S-20
+  - Verified by: with gh unauthenticated, every card renders with "—" and a
+    "GitHub not connected" note; nothing else breaks.
+  - Depends on: T-5, T-6
+- [ ] **T-8 — Project homepage: pipeline, chips, next-action, untracked fallback** (M/L)
+  - Covers: S-4, S-21
+  - Verified by: real project's pipeline matches its specs/ state; specs-less repo
+    shows "untracked" homepage with working terminals.
+  - Depends on: T-6, T-7
+- [ ] **T-9 — Ctrl+K palette with action registry** (M)
+  - Covers: S-10
+  - Verified by: keyboard-only: Ctrl+K → 3 chars → Enter → terminal opens in the
+    matched project. Later stories register actions into the registry.
+  - Depends on: T-5
+
+## Milestone 4: attention & durability
+- [ ] **T-10 — Needs-you end-to-end + PWA packaging** (M)
+  - Covers: S-8, S-17, S-23
+  - Verified by: installed PWA badges + notifies ≤5 s after a hook curl; denied
+    permission still lights the strip/tree/title with no re-prompt loop.
+  - Depends on: T-4, T-7
+- [ ] **T-11 — Splits, prefs store, layout persistence, confirm-respawn** (L)
+  - Covers: S-7, S-11, S-52
+  - Verified by: arrange split → restart server → placeholders, zero auto-runs,
+    confirm respawns; fs-write spy proves all writes under
+    `~/.config/home-base/cockpit/`.
+  - Depends on: T-3, T-5
+
+## Milestone 5: tools, theming, cutover
+- [ ] **T-12 — Markdown preview, tasks with exit codes, new-project flow** (L)
+  - Covers: S-12, S-13, S-16
+  - Verified by: edit a spec on disk → preview updates <2 s; run typecheck task →
+    exit 0 + duration listed; scaffold a throwaway project end-to-end.
+  - Depends on: T-8, T-9
+  - Notes: split into two PRs if it swells.
+- [ ] **T-13 — Theming: presets, appearance panel, custom migration** (M)
+  - Covers: S-14, S-15
+  - Verified by: Ember restyles entire shell + terminals and survives restart;
+    old custom theme file appears unchanged in the list.
+  - Depends on: T-5, T-11
+- [ ] **T-14 — Perf verification + cutover** (M)
+  - Covers: S-50, S-51
+  - Verified by: benchmark numbers in PR (<1 s warm load, <50 ms p95 echo @ 10
+    sessions); `cockpit.sh` launches this app on 4321; old cockpit deleted;
+    spec-coverage 26/26 in block mode.
+  - Depends on: T-10..T-13
+  - Notes: cross-repo commits in `~/home-base` (cockpit.sh, ADR-0007 amendment,
+    hook-port sweep). **Deleting the old cockpit needs explicit human approval.**
 
 ## Backlog (not yet scheduled)
-- _…_
+- Worktree-per-session with diff review + one-click PR (research favorite; out of
+  v1 scope by SPEC).
+- Context-aware suggestion banners; Tauri escape-hatch wrapper; mobile companion.
 
 ## Notes
 - Before marking a story done: guardrails + CI green, spec IDs covered,
   `/code-review` clean (see `~/home-base/workflows/review-loop.md`).
+- Checkpoints: pause at milestone boundaries, SPEC changes, and the T-14 deletion.
