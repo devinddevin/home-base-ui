@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   getProjectHome, PHASES,
-  type ArtifactState, type CiState, type Phase, type ProjectHome as Home, type SpawnKind,
+  type ArtifactState, type CiState, type Phase, type ProjectHome as Home,
+  type ProjectRoot, type SpawnKind,
 } from './api.js'
 import { nextActionFor } from './nextAction.js'
 import { phaseIndex, ProjectMeta } from './ProjectBits.js'
 
 interface Props {
   name: string
+  root: ProjectRoot
   ghConnected: boolean
   onSpawn: (kind: SpawnKind, cwd: string) => void
 }
@@ -53,13 +55,13 @@ const CI_CHIP: Record<CiState, { text: string; cls: string }> = {
   pending: { text: 'CI …', cls: '' },
 }
 
-export default function ProjectHome({ name, ghConnected, onSpawn }: Props) {
+export default function ProjectHome({ name, root, ghConnected, onSpawn }: Props) {
   const [home, setHome] = useState<Home | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    getProjectHome(name).then(setHome).catch(e => setError(String(e)))
-  }, [name])
+    getProjectHome(name, root).then(setHome).catch(e => setError(String(e)))
+  }, [name, root])
 
   if (error) return <div className="ph-wrap"><p className="err">{error}</p></div>
   if (!home) return <div className="ph-wrap"><p style={{ color: 'var(--dim)' }}>Scanning…</p></div>

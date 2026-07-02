@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getGhStatus, getProjects, getSessions, spawnSession, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
+import { getGhStatus, getProjects, getSessions, spawnSession, type ProjectInfo, type ProjectRoot, type SessionInfo, type SpawnKind } from './api.js'
 import Overview from './Overview.js'
 import { projectTabId } from './ProjectBits.js'
 import ProjectHome from './ProjectHome.js'
@@ -11,7 +11,7 @@ const OVERVIEW = 'overview'
 
 type Tab =
   | { kind: 'session'; id: string; title: string }
-  | { kind: 'project'; id: string; name: string; path: string; title: string }
+  | { kind: 'project'; id: string; name: string; root: ProjectRoot; path: string; title: string }
 
 const sessionTab = (s: SessionInfo): Tab =>
   ({ kind: 'session', id: s.id, title: titleFor(s.kind, s.cwd) })
@@ -59,7 +59,7 @@ export default function App() {
     const id = projectTabId(p.path)
     setTabs(t => t.some(x => x.id === id)
       ? t
-      : [...t, { kind: 'project', id, name: p.name, path: p.path, title: `${p.name} ⌂` }])
+      : [...t, { kind: 'project', id, name: p.name, root: p.root, path: p.path, title: `${p.name} ⌂` }])
     setActiveTab(id)
   }
   const spawn = async (kind: SpawnKind, cwd?: string) => {
@@ -136,7 +136,7 @@ export default function App() {
             ? <TerminalView key={t.id} sessionId={t.id} active={t.id === activeTab} />
             : (
               <div key={t.id} className="ph-host" hidden={t.id !== activeTab}>
-                <ProjectHome name={t.name} ghConnected={ghUp} onSpawn={spawn} />
+                <ProjectHome name={t.name} root={t.root} ghConnected={ghUp} onSpawn={spawn} />
               </div>
             ))}
         </div>

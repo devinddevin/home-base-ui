@@ -54,9 +54,14 @@ export interface ProjectHome {
   commits: CommitRef[]
 }
 
+/** Which scanned root a project lives under — names are only unique per root
+ * (`~/projects/home-base` may coexist with `~/home-base`). */
+export type ProjectRoot = 'home-base' | 'projects'
+
 export interface ProjectInfo {
   name: string
   path: string
+  root: ProjectRoot
   branch: string | null
   dirty: boolean
   ahead: number | null

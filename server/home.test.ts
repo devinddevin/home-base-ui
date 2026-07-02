@@ -54,6 +54,9 @@ beforeAll(() => {
   initRepo(outside)
   symlinkSync(outside, path.join(projectsDir, 'leak'))
 
+  // name collision: ~/projects/home-base coexists with the home-base root
+  mkdirSync(path.join(projectsDir, 'home-base'))
+
   cfg = { ...loadConfig({}), projectsDir, homeBase }
 })
 
@@ -144,6 +147,13 @@ describe('S-4: GET /api/projects/:name serves exactly the scanned roots', () => 
     expect(resolveProjectDir('', cfg)).toBeNull()
   })
 
+  it('S-4/S-2: ?root disambiguates the home-base name collision (judge finding)', () => {
+    const child = path.join(cfg.projectsDir, 'home-base')
+    expect(resolveProjectDir('home-base', cfg, 'projects')).toBe(child)
+    expect(resolveProjectDir('home-base', cfg, 'home-base')).toBe(cfg.homeBase)
+    expect(resolveProjectDir('app', cfg, 'home-base')).toBeNull()
+  })
+
   it('S-4/S-21: the route answers 200 for real projects, 400/404 otherwise', async () => {
     const server: http.Server = express().use('/api', createProjectsRouter(cfg)).listen(0, '127.0.0.1')
     await new Promise(r => server.once('listening', r))
@@ -161,6 +171,13 @@ describe('S-4: GET /api/projects/:name serves exactly the scanned roots', () => 
       // a symlink under ~/projects reaches outside the scanned roots → refused,
       // matching /api/projects, whose dirent scan already excludes symlinks
       expect((await fetch(`${base}/api/projects/leak`)).status).toBe(404)
+
+      // collision: each root's home-base is reachable, and only via its root
+      const asChild = await (await fetch(`${base}/api/projects/home-base?root=projects`)).json()
+      expect(asChild.project.path).toBe(path.join(cfg.projectsDir, 'home-base'))
+      const asRoot = await (await fetch(`${base}/api/projects/home-base?root=home-base`)).json()
+      expect(asRoot.project.path).toBe(cfg.homeBase)
+      expect((await fetch(`${base}/api/projects/app?root=bogus`)).status).toBe(400)
 
       expect((await fetch(`${base}/api/projects/.hidden`)).status).toBe(400)
       expect((await fetch(`${base}/api/projects/no-such-project`)).status).toBe(404)

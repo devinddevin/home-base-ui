@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
 import { analyzeArtifacts, analyzeSpecs } from './phase.js'
-import type { CiState, ProjectHome, ProjectInfo, ProjectIssues } from './types.js'
+import type { CiState, ProjectHome, ProjectInfo, ProjectIssues, ProjectRoot } from './types.js'
 
 const run = promisify(execFile)
 
@@ -45,6 +45,7 @@ export async function scanProject(dir: string, cfg: Config = CONFIG): Promise<Pr
   return {
     name: path.basename(dir),
     path: dir,
+    root: dir === cfg.homeBase ? 'home-base' : 'projects',
     branch,
     dirty: status !== null && status.length > 0,
     ahead: aheadRaw === null ? null : Number(aheadRaw),
@@ -93,13 +94,18 @@ export function parseCiStatus(out: string | null): CiState | null {
 }
 
 /** S-4: `GET /api/projects/:name` keys by project name (architecture.md:
- * Boundaries). home-base wins a name collision with ~/projects/<same> —
+ * Boundaries). Names are only unique per root, so `?root=` disambiguates
+ * `~/projects/home-base` from `~/home-base`; without it, home-base wins —
  * scanAll lists it first for the same reason. Rejecting separators and
  * dot-prefixes keeps a crafted :name from escaping the scanned roots. */
-export function resolveProjectDir(name: string, cfg: Config = CONFIG): string | null {
+export function resolveProjectDir(
+  name: string, cfg: Config = CONFIG, root?: ProjectRoot,
+): string | null {
   if (!/^[^./\\][^/\\]*$/.test(name)) return null
-  if (name === path.basename(cfg.homeBase)) return cfg.homeBase
-  return path.join(cfg.projectsDir, name)
+  const asHomeBase = name === path.basename(cfg.homeBase) ? cfg.homeBase : null
+  if (root === 'home-base') return asHomeBase
+  if (root === 'projects') return path.join(cfg.projectsDir, name)
+  return asHomeBase ?? path.join(cfg.projectsDir, name)
 }
 
 export async function scanHome(dir: string, cfg: Config = CONFIG): Promise<ProjectHome> {
@@ -156,7 +162,12 @@ export function createProjectsRouter(cfg: Config = CONFIG): Router {
     res.json({ connected: await ghConnected() })
   })
   router.get('/projects/:name', async (req, res) => {
-    const dir = resolveProjectDir(req.params.name, cfg)
+    const { root } = req.query
+    if (root !== undefined && root !== 'home-base' && root !== 'projects') {
+      res.status(400).json({ error: 'root must be home-base or projects' })
+      return
+    }
+    const dir = resolveProjectDir(req.params.name, cfg, root as ProjectRoot | undefined)
     if (dir === null) {
       res.status(400).json({ error: 'invalid project name' })
       return
