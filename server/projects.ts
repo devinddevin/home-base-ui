@@ -5,6 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
+import { detectPhase } from './phase.js'
 import type { ProjectInfo } from './types.js'
 
 const run = promisify(execFile)
@@ -27,12 +28,13 @@ async function gh(cwd: string, ...args: string[]): Promise<string | null> {
   try { return (await run('gh', args, { cwd, timeout: 8000 })).stdout } catch { return null }
 }
 
-export async function scanProject(dir: string): Promise<ProjectInfo> {
-  const [branch, status, age, aheadRaw] = await Promise.all([
+export async function scanProject(dir: string, cfg: Config = CONFIG): Promise<ProjectInfo> {
+  const [branch, status, age, aheadRaw, phase] = await Promise.all([
     git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'),
     git(dir, 'status', '--porcelain'),
     git(dir, 'log', '-1', '--format=%cr'),
     git(dir, 'rev-list', '--count', '@{upstream}..HEAD'),
+    detectPhase(dir, path.join(cfg.homeBase, 'templates', 'specs')),
   ])
   let openIssues: number | null = null
   if (branch !== null) {
@@ -48,7 +50,7 @@ export async function scanProject(dir: string): Promise<ProjectInfo> {
     ahead: aheadRaw === null ? null : Number(aheadRaw),
     lastCommitAge: age,
     openIssues,
-    phase: 'untracked', // real detection lands with the phase engine (S-3)
+    phase,
   }
 }
 
@@ -59,7 +61,7 @@ export async function scanAll(cfg: Config = CONFIG): Promise<ProjectInfo[]> {
       .filter(e => e.isDirectory() && !e.name.startsWith('.'))
       .map(e => path.join(cfg.projectsDir, e.name))
   } catch { /* ~/projects may not exist yet */ }
-  return Promise.all([cfg.homeBase, ...dirs.sort()].map(scanProject))
+  return Promise.all([cfg.homeBase, ...dirs.sort()].map(d => scanProject(d, cfg)))
 }
 
 export const projectsRouter = Router()

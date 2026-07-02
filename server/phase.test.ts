@@ -1,0 +1,147 @@
+// S-3: fixture projects in known specs/ states produce all seven phases.
+// Every fixture (including the reference templates) is created by the test —
+// nothing here reads the dev machine's real ~/home-base or ~/projects.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { detectPhase } from './phase.js'
+
+let root: string
+let templates: string
+
+// Trimmed copies of templates/specs/*.md: same placeholder idiom ({{PROJECT_NAME}}
+// substituted at scaffold time; unfilled bodies are _italic_ or contain <tokens>).
+const TPL = {
+  'PRD.md': `# PRD — {{PROJECT_NAME}}
+
+## Problem
+_What hurts, for whom, and why now._
+
+## Goal / non-goals
+- **Goal:** _the one sentence definition of done._
+`,
+  'architecture.md': `# Architecture — {{PROJECT_NAME}}
+
+## Shape (one diagram / bullet tree)
+_Top-level components and how data flows between them._
+`,
+  'SPEC.md': `# Spec — {{PROJECT_NAME}}
+
+## Behaviors (Given / When / Then — observable, one behavior per ID)
+- **S-1** — _When <input/event>, the system <observable outcome>._
+- **S-2** — _…_
+`,
+  'stories.md': `# Stories / Task Graph — {{PROJECT_NAME}}
+
+## Milestone: _v0 — walking skeleton_
+- [ ] **T-1 — <title>**
+  - Covers: _S-1, S-2 (spec IDs this story implements)_
+- [ ] **T-2 — <title>**
+`,
+}
+
+/** Scaffold a fixture project the way new-project.sh does, then apply overrides. */
+function project(name: string, overrides: Record<string, string | null> = {}): string {
+  const dir = path.join(root, name)
+  fs.mkdirSync(path.join(dir, 'specs'), { recursive: true })
+  for (const [file, tpl] of Object.entries(TPL)) {
+    const content = overrides[file] === null ? null : overrides[file] ?? tpl
+    if (content !== null)
+      fs.writeFileSync(path.join(dir, 'specs', file), content.replaceAll('{{PROJECT_NAME}}', name))
+  }
+  return dir
+}
+
+const FILLED_PRD = `# PRD — {{PROJECT_NAME}}
+
+## Problem
+Terminal sessions die when the laptop sleeps and work is lost.
+
+## Goal / non-goals
+- **Goal:** every session survives a reload.
+`
+const FILLED_ARCH = `# Architecture — {{PROJECT_NAME}}
+
+## Shape (one diagram / bullet tree)
+Browser (xterm.js) <-> ws <-> node-pty registry keyed by session id.
+`
+const REAL_SPEC = `# Spec — {{PROJECT_NAME}}
+
+## Behaviors (Given / When / Then — observable, one behavior per ID)
+- **S-1** — When the server starts, it binds loopback only.
+- **S-2** — _…_
+`
+// T-2 is always done; allChecked hinges on T-1 (mixed ticks must NOT be verify)
+const REAL_STORIES = (allChecked: boolean) => `# Stories / Task Graph — {{PROJECT_NAME}}
+
+## Milestone 1
+- [${allChecked ? 'x' : ' '}] **T-1 — loopback server**
+  - Covers: S-1
+- [x] **T-2 — spawn whitelist**
+  - Covers: S-2
+`
+
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'hbui-phase-'))
+  templates = path.join(root, 'templates-specs')
+  fs.mkdirSync(templates)
+  for (const [file, tpl] of Object.entries(TPL)) fs.writeFileSync(path.join(templates, file), tpl)
+})
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
+
+const phase = (dir: string) => detectPhase(dir, templates)
+
+describe('S-3: phase detection over fixture trees', () => {
+  it('no specs/ → untracked', async () => {
+    const dir = path.join(root, 'bare')
+    fs.mkdirSync(dir, { recursive: true })
+    expect(await phase(dir)).toBe('untracked')
+  })
+
+  it('template-identical PRD → idea (name substitution ignored)', async () => {
+    expect(await phase(project('fresh'))).toBe('idea')
+  })
+
+  it('filled PRD only → design', async () => {
+    expect(await phase(project('p-design', { 'PRD.md': FILLED_PRD }))).toBe('design')
+  })
+
+  it('filled architecture → spec (template SPEC S-n examples do not count)', async () => {
+    expect(await phase(project('p-spec', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH,
+    }))).toBe('spec')
+  })
+
+  it('≥1 real S-n in SPEC.md → plan (template T-n examples do not count)', async () => {
+    expect(await phase(project('p-plan', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH, 'SPEC.md': REAL_SPEC,
+    }))).toBe('plan')
+  })
+
+  it('≥1 real T-n in stories.md → execute', async () => {
+    expect(await phase(project('p-exec', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH, 'SPEC.md': REAL_SPEC,
+      'stories.md': REAL_STORIES(false),
+    }))).toBe('execute')
+  })
+
+  it('all T-n checked → verify', async () => {
+    expect(await phase(project('p-verify', {
+      'PRD.md': FILLED_PRD, 'architecture.md': FILLED_ARCH, 'SPEC.md': REAL_SPEC,
+      'stories.md': REAL_STORIES(true),
+    }))).toBe('verify')
+  })
+
+  it('missing template dir falls back to placeholder markers (drift tolerance)', async () => {
+    const gone = path.join(root, 'no-such-templates')
+    expect(await detectPhase(project('drift-fresh'), gone)).toBe('idea')
+    expect(await detectPhase(project('drift-design', { 'PRD.md': FILLED_PRD }), gone)).toBe('design')
+  })
+
+  it('missing spec files degrade to the earliest phase, not a crash', async () => {
+    expect(await phase(project('sparse', {
+      'PRD.md': null, 'architecture.md': null, 'SPEC.md': null, 'stories.md': null,
+    }))).toBe('idea')
+  })
+})
