@@ -121,12 +121,23 @@
     doesn't split (right edge or palette only).
 
 ## Milestone 5: tools, theming, cutover
-- [ ] **T-12 — Markdown preview, tasks with exit codes, new-project flow** (L)
+- [x] **T-12 — Markdown preview, tasks with exit codes, new-project flow** (L) — PR #35
   - Covers: S-12, S-13, S-16
   - Verified by: edit a spec on disk → preview updates <2 s; run typecheck task →
     exit 0 + duration listed; scaffold a throwaway project end-to-end.
   - Depends on: T-8, T-9
-  - Notes: split into two PRs if it swells.
+  - Notes: one PR after all (review rounds, not scope, were the bulk). Also
+    delivered the T-9-owed palette actions (spec-preview, new-project). Four
+    review rounds: NUL-in-source repair, specs realpath jail + quoted npm
+    script names (judge), task placeholders respawn via the tasks API with a
+    persisted TaskRef (judge — public POST /api/sessions now rejects
+    kind:'task'), run-failure surfacing + "✗ killed". Judge pass-3 finding
+    (missing express.json) refuted — index.ts:15 has it; chromium e2e proved
+    the flow (preview live-update 1.3 s, task ✓ chip, scaffold + Overview
+    refresh). **Consciously dropped:** T-8's "CI chip on Overview cards, if
+    at all" — task plumbing yielded no cheap batch signal; revisit only if a
+    real need shows. pty cwd jail deliberately widened to the workspace roots
+    (projects dir may live outside $HOME; S-24-tested).
 - [ ] **T-13 — Theming: presets, appearance panel, custom migration** (M)
   - Covers: S-14, S-15
   - Verified by: Ember restyles entire shell + terminals and survives restart;
