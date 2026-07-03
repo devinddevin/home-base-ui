@@ -25,7 +25,7 @@ export default function SessionMenu({ session, pos, onKill, onRestart, onRename,
   const top = Math.max(8, Math.min(pos.y, window.innerHeight - 200))
   return (
     <div className="ctx" role="menu" aria-label={`Session menu — ${labelFor(session)}`}
-      style={{ left, top }}>
+      style={{ left, top, width: MENU_W }}>
       <div className="ctx-hd">{labelFor(session)}</div>
       {renaming ? (
         <input

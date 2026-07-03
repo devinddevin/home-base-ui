@@ -17,7 +17,8 @@ interface Props {
   projects: ProjectInfo[] | null
   error: string | null
   activeTab: string | null
-  hasActivity: (id: string) => boolean
+  /** S-74 (named apart from attention.ts's predicate — this one is wired) */
+  activityFor: (id: string) => boolean
   onOpenSession: (id: string) => void
   onOpenProject: (p: ProjectInfo) => void
   onSpawn: (kind: SpawnKind, cwd?: string) => void
@@ -26,7 +27,7 @@ interface Props {
 }
 
 export default function SessionTree({
-  sessions, projects, error, activeTab, hasActivity,
+  sessions, projects, error, activeTab, activityFor,
   onOpenSession, onOpenProject, onSpawn, onSessionMenu,
 }: Props) {
   return (
@@ -45,7 +46,7 @@ export default function SessionTree({
           <span className="r1">
             <StatusDot status={s.status} />
             {labelFor(s)}
-            {hasActivity(s.id) && <ActivityDot />}
+            {activityFor(s.id) && <ActivityDot />}
           </span>
           {/* S-72: the second row keeps the product name visible even when an
               OSC title or rename replaced the label */}

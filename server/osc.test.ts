@@ -31,6 +31,20 @@ describe('S-73: OSC title and cwd parsing', () => {
     expect(cwds).toEqual(['/home/devin'])
   })
 
+  it('S-73: an ST terminator cut between its ESC and backslash still parses', () => {
+    const { p, titles } = collect()
+    p.feed(Buffer.from('\x1b]2;st split\x1b', 'latin1')) // ends mid-terminator
+    p.feed(Buffer.from('\\ trailing output', 'latin1'))
+    expect(titles).toEqual(['st split']) // review finding: this used to drop
+  })
+
+  it('S-73: a stray ESC after the payload aborts the sequence, not the parser', () => {
+    const { p, titles } = collect()
+    p.feed(Buffer.from('\x1b]0;aborted\x1b', 'latin1'))
+    p.feed(Buffer.from('Zplain\x1b]0;next\x07', 'latin1'))
+    expect(titles).toEqual(['next'])
+  })
+
   it('S-73: UTF-8 payloads survive chunk boundaries inside a character', () => {
     const { p, titles } = collect()
     const bytes = Buffer.from('\x1b]0;héllo\x07', 'utf8')

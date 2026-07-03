@@ -18,6 +18,7 @@ function fakeDeps(permission: NotificationPermission, grantOnRequest: Notificati
   const calls = {
     shows: [] as Shown[], badges: [] as number[], clears: 0,
     titles: [] as string[], requests: 0, favicons: [] as boolean[],
+    closed: [] as string[],
   }
   const deps: NotifyDeps = {
     permission: () => permission,
@@ -27,6 +28,7 @@ function fakeDeps(permission: NotificationPermission, grantOnRequest: Notificati
       return grantOnRequest
     },
     show: (_title, body, tag, onClick) => { calls.shows.push({ body, tag, onClick }) },
+    close: tag => calls.closed.push(tag),
     setBadge: n => calls.badges.push(n),
     clearBadge: () => { calls.clears++ },
     setTitle: t => calls.titles.push(t),
@@ -103,6 +105,15 @@ describe('S-76: tags, coalescing, and click-through', () => {
     await n.onSessions([session('a', 'waiting'), session('b', 'waiting')])
     calls.shows.at(-1)!.onClick?.()
     expect(focused).toEqual(['b'])
+  })
+
+  it('S-76: coalescing dismisses the earlier per-session notifications', async () => {
+    const { deps, calls } = fakeDeps('granted')
+    const n = createNotifier(deps)
+    await n.onSessions([session('a', 'waiting')]) // single, tag session:a
+    await n.onSessions([session('a', 'waiting'), session('b', 'waiting')])
+    expect(calls.closed).toEqual(['session:a']) // folded into the coalesced one
+    expect(calls.shows.at(-1)!.tag).toBe(COALESCED_TAG)
   })
 })
 

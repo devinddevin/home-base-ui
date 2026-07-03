@@ -216,6 +216,7 @@ export function killSession(id: string, escalateMs = KILL_ESCALATE_MS): boolean 
   if (!s) return false
   sessions.delete(id)
   broadcast(`event: removed\ndata: ${JSON.stringify({ id })}\n\n`)
+  if (s.activityTimer) { clearTimeout(s.activityTimer); s.activityTimer = undefined }
   for (const ws of s.sockets) sendExit(ws, null) // notify attached clients
   s.sockets.clear()
   if (s.status !== 'exited') {
@@ -352,7 +353,10 @@ export function attachPtyServer(server: http.Server): void {
       let msg: { type?: string; data?: string; cols?: number; rows?: number }
       try { msg = JSON.parse(raw.toString()) } catch { return }
       // Only a dead pty rejects input — waiting/idle still accept keystrokes.
-      if (session.status === 'exited') return
+      // exited rejects input; a killed session (S-70: removed from the
+      // registry, pty still dying) must not resurrect in the SSE mirror via
+      // the waiting→running broadcast below (review finding)
+      if (session.status === 'exited' || !sessions.has(session.id)) return
       if (msg.type === 'input' && typeof msg.data === 'string') {
         // S-9: answering a waiting session puts it back to work
         if (session.status === 'waiting') setStatus(session, 'running')

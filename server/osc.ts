@@ -11,9 +11,10 @@ export interface OscEvents {
 // ESC ] code ; payload (BEL | ESC \)  — payloads cannot contain ESC or BEL
 // eslint-disable-next-line no-control-regex -- control bytes ARE the grammar
 const OSC_RE = /\x1b\]([02]|7);([^\x07\x1b]*)(?:\x07|\x1b\\)/g
-// an ESC] opener (for a code we track) whose terminator hasn't arrived yet
+// an ESC] opener (for a code we track) whose terminator hasn't arrived yet —
+// including a payload cut between the ESC and \ of an ST terminator
 // eslint-disable-next-line no-control-regex -- control bytes ARE the grammar
-const PARTIAL_RE = /\x1b(?:\](?:[027](?:;[^\x07\x1b]*)?)?)?$/
+const PARTIAL_RE = /\x1b(?:\](?:[027](?:;[^\x07\x1b]*\x1b?)?)?)?$/
 const CARRY_CAP = 4096
 const TITLE_CAP = 120
 

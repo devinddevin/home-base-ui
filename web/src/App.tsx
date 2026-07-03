@@ -342,25 +342,24 @@ export default function App() {
     setMenu({ id, x, y })
     setOverlay('session-menu')
   }
-  const closeOverlay = () => setOverlay(null)
-  // S-70: kill = the session is gone for good — the tab goes with it
-  const killFromMenu = async (id: string) => {
-    closeOverlay()
-    try {
-      await killSession(id)
-      closeTab(id)
-    } catch (e) {
-      setError(String(e))
-    }
+  // every menu action shares the same shell: close the overlay, run, surface
+  // failures in the error slot (review finding: 4× copy of this shape)
+  const menuAction = (fn: () => Promise<void>) => {
+    setOverlay(null)
+    fn().catch(e => setError(String(e)))
   }
+  // S-70: kill = the session is gone for good — the tab goes with it
+  const killFromMenu = (id: string) => menuAction(async () => {
+    await killSession(id)
+    closeTab(id)
+  })
   // S-71: restart = kill, then a fresh session of the same kind in the same
   // cwd takes over the tab (tasks re-run through the tasks API, like S-7)
-  const restartFromMenu = async (id: string) => {
-    closeOverlay()
+  const restartFromMenu = (id: string) => menuAction(async () => {
     const meta = sessionMeta.current.get(id)
     if (!meta) return
+    await killSession(id)
     try {
-      await killSession(id)
       const s = meta.task
         ? await runTask(meta.task.name, meta.task.root, meta.task.taskId)
         : await spawnSession(meta.kind, meta.cwd)
@@ -368,25 +367,19 @@ export default function App() {
       if (meta.task) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: meta.task })
       dispatch({ type: 'replace', oldId: id, tab: sessionTab(s) })
     } catch (e) {
-      setError(String(e))
+      closeTab(id) // the kill landed — don't leave a tab on a dead session
+      throw e
     }
-  }
-  const renameFromMenu = async (id: string, name: string) => {
-    closeOverlay()
-    try {
-      await renameSession(id, name) // the SSE echo repaints every label
-    } catch (e) {
-      setError(String(e))
-    }
-  }
-  const clearFromMenu = async (id: string) => {
-    closeOverlay()
-    try {
-      await clearSession(id) // attached terminals reset via their ws frame
-    } catch (e) {
-      setError(String(e))
-    }
-  }
+  })
+  // the SSE echo repaints every label / attached terminals reset via ws frame
+  const renameFromMenu = (id: string, name: string) => menuAction(() => renameSession(id, name))
+  const clearFromMenu = (id: string) => menuAction(async () => { await clearSession(id) })
+  // the menu targets a live registry entry — if the session vanishes while
+  // the menu is up (kill elsewhere, retention sweep), close it rather than
+  // leave an empty modal shell (review finding)
+  useEffect(() => {
+    if (overlay === 'session-menu' && menu && !sessions.some(s => s.id === menu.id)) setOverlay(null)
+  }, [overlay, menu, sessions])
 
   // S-74: activity = output newer than the last time the session was on
   // screen. Visible sessions are continuously "seen"; the indicator can only
@@ -614,7 +607,7 @@ export default function App() {
           projects={projects}
           error={error}
           activeTab={stage.activeTab}
-          hasActivity={activityFor}
+          activityFor={activityFor}
           onOpenSession={openSession}
           onOpenProject={openProject}
           onSpawn={spawn}
@@ -654,8 +647,10 @@ export default function App() {
                   onDragOver={e => onTabDragOver(e, t.id)}
                   onDrop={e => onTabDrop(e, t.id)}
                   onClick={() => focusTab(t.id)}
-                  onContextMenu={session && st !== 'exited' ? e => {
-                    // S-71: lifecycle menu for live sessions
+                  onContextMenu={session ? e => {
+                    // S-71: lifecycle menu — exited sessions too (Kill drops
+                    // them from the registry, Restart revives; same as the
+                    // tree rows — review finding on the inconsistency)
                     e.preventDefault()
                     openSessionMenu(t.id, e.clientX, e.clientY)
                   } : undefined}
@@ -772,10 +767,10 @@ export default function App() {
               <SessionMenu
                 session={s}
                 pos={menu}
-                onKill={() => void killFromMenu(menu.id)}
-                onRestart={() => void restartFromMenu(menu.id)}
-                onRename={name => void renameFromMenu(menu.id, name)}
-                onClear={() => void clearFromMenu(menu.id)}
+                onKill={() => killFromMenu(menu.id)}
+                onRestart={() => restartFromMenu(menu.id)}
+                onRename={name => renameFromMenu(menu.id, name)}
+                onClear={() => clearFromMenu(menu.id)}
               />
             )
           })()}

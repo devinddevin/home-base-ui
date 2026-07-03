@@ -8,6 +8,8 @@ export interface NotifyDeps {
   /** S-76: `tag` dedupes (same tag replaces, so reloads can't stack copies);
    * `onClick` fires when the user activates the notification. */
   show: (title: string, body: string, tag: string, onClick?: () => void) => void
+  /** S-76: dismiss a previously shown notification by its tag. */
+  close: (tag: string) => void
   setBadge: (count: number) => void
   clearBadge: () => void
   setTitle: (title: string) => void
@@ -28,6 +30,7 @@ export function createNotifier(deps: NotifyDeps, onFocusSession?: (id: string) =
   let prev = new Map<string, SessionStatus>()
   let pendingAsk: Promise<NotificationPermission> | null = null
   let asked = false
+  const singleTags = new Set<string>() // per-session notifications we've shown
   return {
     async onSessions(sessions: SessionInfo[]): Promise<void> {
       const waiting = sessions.filter(s => s.status === 'waiting')
@@ -61,14 +64,20 @@ export function createNotifier(deps: NotifyDeps, onFocusSession?: (id: string) =
       const waitingNow = [...prev.values()].filter(st => st === 'waiting').length
       if (waitingNow > 1) {
         // S-76: several sessions wait — one coalesced notification (constant
-        // tag: the next edge replaces it) that jumps to the freshest waiter
+        // tag: the next edge replaces it) that jumps to the freshest waiter.
+        // Earlier per-session notifications fold into it (review finding: a
+        // lingering single beside the coalesced one reads as two alerts).
+        for (const tag of singleTags) deps.close(tag)
+        singleTags.clear()
         const target = still[still.length - 1]!
         deps.show('Needs you', `${waitingNow} sessions are waiting for input`,
           COALESCED_TAG, () => onFocusSession?.(target.id))
       } else {
         const s = still[0]!
+        const tag = `session:${s.id}`
+        singleTags.add(tag)
         deps.show('Needs you', `${labelFor(s)} is waiting for input`,
-          `session:${s.id}`, () => onFocusSession?.(s.id))
+          tag, () => onFocusSession?.(s.id))
       }
     },
   }
@@ -85,10 +94,15 @@ export function browserNotifyDeps(): NotifyDeps {
   const hasNotification = typeof Notification !== 'undefined'
   const nav = navigator as BadgeNavigator
   // S-75: the favicon badge — the base icon with a warning dot drawn on it,
-  // rendered once and cached; missing pieces degrade to no-op (S-23).
+  // rendered once and cached. `wantOn` tracks the LATEST request so a load
+  // finishing after setFaviconBadge(false) can't leave a stale badge (review
+  // finding); missing pieces degrade to no-op (S-23).
   let originalHref: string | null = null
   let badgedHref: string | null = null
+  let loading = false
+  let wantOn = false
   const setFaviconBadge = (on: boolean) => {
+    wantOn = on
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
     if (!link) return
     originalHref ??= link.href
@@ -100,8 +114,11 @@ export function browserNotifyDeps(): NotifyDeps {
       link.href = badgedHref
       return
     }
+    if (loading) return
+    loading = true
     const img = new Image()
     img.onload = () => {
+      loading = false
       try {
         const c = document.createElement('canvas')
         c.width = c.height = 64
@@ -113,11 +130,13 @@ export function browserNotifyDeps(): NotifyDeps {
         ctx.arc(47, 17, 15, 0, Math.PI * 2)
         ctx.fill()
         badgedHref = c.toDataURL('image/png')
-        link.href = badgedHref
+        if (wantOn) link.href = badgedHref
       } catch { /* canvas blocked — title + badge still carry the state */ }
     }
+    img.onerror = () => { loading = false }
     img.src = originalHref
   }
+  const shown = new Map<string, Notification>() // close-by-tag needs the instance
   return {
     permission: () => (hasNotification ? Notification.permission : 'denied'),
     requestPermission: () =>
@@ -125,12 +144,17 @@ export function browserNotifyDeps(): NotifyDeps {
     show: (title, body, tag, onClick) => {
       try {
         const n = new Notification(title, { body, tag })
+        shown.set(tag, n)
         n.onclick = () => {
           window.focus()
           onClick?.()
           n.close()
         }
       } catch { /* S-23: never an error */ }
+    },
+    close: tag => {
+      try { shown.get(tag)?.close() } catch { /* S-23 */ }
+      shown.delete(tag)
     },
     setBadge: n => { nav.setAppBadge?.(n).catch(() => {}) },
     clearBadge: () => { nav.clearAppBadge?.().catch(() => {}) },

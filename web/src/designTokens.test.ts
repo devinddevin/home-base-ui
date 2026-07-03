@@ -110,10 +110,11 @@ describe('S-65: motion tokens + reduced motion', () => {
     expect(ds.length, 'overlay entrance animates').toBeGreaterThan(0)
     for (const d of ds) {
       for (const seg of d.value.split(',').map(s => s.trim())) {
-        // --dur-pulse is the one looping tier (S-74 attention pulse); loops
-        // must say `infinite alternate` so they breathe instead of snapping
+        // dot-pulse is the ONE sanctioned loop (S-74 attention pulse) — the
+        // pulse tier is pinned to its keyframes so no other animation can
+        // borrow `infinite` (review finding)
         expect(seg, `${d.selector} { animation: ${d.value} }`)
-          .toMatch(/^[a-z][a-z0-9-]* (?:var\(--dur-[12]\) var\(--ease-out\)|var\(--dur-pulse\) var\(--ease-out\) infinite alternate)$/)
+          .toMatch(/^(?:[a-z][a-z0-9-]* var\(--dur-[12]\) var\(--ease-out\)|dot-pulse var\(--dur-pulse\) var\(--ease-out\) infinite alternate)$/)
       }
     }
     // longhands may exist ONLY inside the reduce media block — excise it and
@@ -131,6 +132,8 @@ describe('S-65: motion tokens + reduced motion', () => {
     expect(rm!).toContain('*, *::before, *::after')
     expect(rm!).toMatch(/transition-duration:\s*0\.01ms !important/)
     expect(rm!).toMatch(/animation-duration:\s*0\.01ms !important/)
+    // and loops must actually STOP — duration alone leaves `infinite` cycling
+    expect(rm!).toMatch(/animation-iteration-count:\s*1 !important/)
   })
 })
 

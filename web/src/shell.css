@@ -377,7 +377,8 @@
 /* S-71: the session context menu rides the host but anchors to the invoking
  * pointer (inline left/top), not the overlay column */
 .modal-host > .ctx { position: fixed; top: 0; left: 0; }
-.ctx { width: 220px; padding: 4px; background: var(--surface-3); color: var(--text);
+/* width comes from SessionMenu's MENU_W — one constant drives clamp + box */
+.ctx { padding: 4px; background: var(--surface-3); color: var(--text);
   border: 1px solid var(--border-card); border-radius: var(--radius);
   box-shadow: var(--shadow-2); display: flex; flex-direction: column; }
 .ctx-hd { padding: 4px 8px; font-size: var(--fs-0); color: var(--dim);
@@ -478,5 +479,8 @@
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    /* near-zero duration alone leaves `infinite` loops cycling every frame —
+     * one run, then still (review finding) */
+    animation-iteration-count: 1 !important;
   }
 }

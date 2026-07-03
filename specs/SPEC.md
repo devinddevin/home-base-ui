@@ -117,10 +117,10 @@
   running").
 - **S-72** — Session labels use product names (Terminal, Claude Code, Task) —
   never raw spawn kinds; a manual rename wins for that session's lifetime.
- 
+
 - **S-73** — An OSC 0/2 title set by the running program becomes the tab/tree
   label (unless renamed); OSC 7 updates the session's tracked cwd.
- 
+
 - **S-74** — A non-visible session that produces output shows an activity
   indicator distinct from its status glyph until viewed.
 - **S-75** — While any session waits, `document.title` carries the waiting count
