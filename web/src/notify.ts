@@ -15,25 +15,34 @@ export interface NotifyDeps {
  * and tab title always carry the waiting count. S-23: denied permission means
  * no notification and no error; an undecided permission is asked exactly once
  * — never a re-prompt loop. */
+const APP_NAME = 'Home Base'
+
 export function createNotifier(deps: NotifyDeps) {
   let prev = new Map<string, SessionStatus>()
+  let pendingAsk: Promise<NotificationPermission> | null = null
   let asked = false
   return {
     async onSessions(sessions: SessionInfo[]): Promise<void> {
       const waiting = sessions.filter(s => s.status === 'waiting')
-      deps.setTitle(waiting.length > 0 ? `(${waiting.length} waiting) Home Base` : 'Home Base')
+      deps.setTitle(waiting.length > 0 ? `(${waiting.length} waiting) ${APP_NAME}` : APP_NAME)
       if (waiting.length > 0) deps.setBadge(waiting.length)
       else deps.clearBadge()
 
+      // A reload re-notifies sessions that are still waiting — deliberate:
+      // they still need you, and the earlier notification may be long gone.
       const newly = waiting.filter(s => prev.get(s.id) !== 'waiting')
       prev = new Map(sessions.map(s => [s.id, s.status]))
       if (newly.length === 0) return
 
       let perm = deps.permission()
       if (perm === 'default') {
-        if (asked) return
-        asked = true
-        perm = await deps.requestPermission()
+        // one ask ever (S-23) — but every caller awaits it, so edges that
+        // land while the prompt is open still notify once granted
+        if (!asked) {
+          asked = true
+          pendingAsk = deps.requestPermission()
+        }
+        perm = pendingAsk ? await pendingAsk : perm
       }
       if (perm !== 'granted') return
       for (const s of newly) deps.show('Needs you', `${titleFor(s.kind, s.cwd)} is waiting for input`)

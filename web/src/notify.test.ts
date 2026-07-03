@@ -87,4 +87,23 @@ describe('S-23: denied or undecided permission degrades quietly', () => {
     expect(calls.requests).toBe(1)
     expect(calls.shows).toEqual(['claude · alpha is waiting for input'])
   })
+
+  it('S-8: edges arriving while the permission ask is pending are not dropped', async () => {
+    const { deps, calls } = fakeDeps('default')
+    let resolveAsk!: (p: NotificationPermission) => void
+    deps.requestPermission = () => {
+      calls.requests++
+      return new Promise(r => { resolveAsk = r })
+    }
+    const n = createNotifier(deps)
+    const first = n.onSessions([{ ...session('a', 'waiting'), cwd: '/p/alpha' }])
+    const second = n.onSessions([session('a', 'waiting'), { ...session('b', 'waiting'), cwd: '/p/beta' }])
+    resolveAsk('granted')
+    await Promise.all([first, second])
+    expect(calls.requests).toBe(1)
+    expect(calls.shows.sort()).toEqual([
+      'claude · alpha is waiting for input',
+      'claude · beta is waiting for input',
+    ])
+  })
 })

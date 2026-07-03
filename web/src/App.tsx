@@ -52,7 +52,9 @@ export default function App() {
       setSessions(list)
       void notifier.onSessions(list)
     })
+    // seed both — the snapshot may land before this effect subscribes
     setSessions(store.sessions())
+    void notifier.onSessions(store.sessions())
     return () => { unsub(); store.dispose() }
   }, [store, notifier])
 
@@ -115,81 +117,81 @@ export default function App() {
         {waiting > 0 && <span className="warn">{waiting} waiting</span>}
       </div>
       <div className="shell">
-      <div className="act">
-        <button className={activeTab === OVERVIEW ? 'on' : ''} title="Overview" onClick={() => setActiveTab(OVERVIEW)}>⌂</button>
-        <button title="New terminal (~)" onClick={() => spawn('bash')}>🖥</button>
-        <button className="spacer" title="Help — not built yet" disabled>?</button>
-      </div>
-
-      <SessionTree
-        sessions={sessions}
-        projects={projects}
-        error={error}
-        activeTab={activeTab}
-        onOpenSession={openSession}
-        onOpenProject={openProject}
-        onSpawn={spawn}
-      />
-
-      <main className="stage">
-        <div className="tabs">
-          <button className={`tab${activeTab === OVERVIEW ? ' on' : ''}`} onClick={() => setActiveTab(OVERVIEW)}>
-            ⌂ Overview
-          </button>
-          {tabs.map(t => {
-            const st = t.kind === 'session' ? statusOf(t.id) : undefined
-            return (
-              <button key={t.id} className={`tab${t.id === activeTab ? ' on' : ''}`}
-                data-tab-id={t.id} data-session-id={t.kind === 'session' ? t.id : undefined}
-                onClick={() => setActiveTab(t.id)}>
-                {st && <StatusDot status={st} />}
-                {t.title}
-                <span className="x" onClick={e => { e.stopPropagation(); closeTab(t.id) }}>✕</span>
-              </button>
-            )
-          })}
+        <div className="act">
+          <button className={activeTab === OVERVIEW ? 'on' : ''} title="Overview" onClick={() => setActiveTab(OVERVIEW)}>⌂</button>
+          <button title="New terminal (~)" onClick={() => spawn('bash')}>🖥</button>
+          <button className="spacer" title="Help — not built yet" disabled>?</button>
         </div>
 
-        <div className="stage-body">
-          {activeTab === OVERVIEW && (
-            <Overview
-              projects={projects}
-              sessions={sessions}
-              error={error}
-              ghConnected={ghUp}
-              onSpawn={spawn}
-              onOpenSession={openSession}
-              onOpenProject={openProject}
-            />
-          )}
-          {tabs.map(t => t.kind === 'session'
-            ? <TerminalView key={t.id} sessionId={t.id} active={t.id === activeTab} />
-            : (
-              <div key={t.id} className="ph-host" hidden={t.id !== activeTab}>
-                <ProjectHome name={t.name} root={t.root} ghConnected={ghUp} onSpawn={spawn} />
-              </div>
-            ))}
-        </div>
-
-        <div className="statusbar">
-          <span className="ok">● {live} session{live === 1 ? '' : 's'}</span>
-          {waiting > 0 && <span className="warn">{waiting} waiting</span>}
-          <span className="right">Ctrl+K · theme: midnight</span>
-        </div>
-      </main>
-
-      {paletteOpen && (
-        <Palette
-          actions={buildActions({
-            projects: projects ?? [],
-            sessions,
-            onSpawn: spawn,
-            onOpenProject: openProject,
-            onOpenSession: openSession,
-          })}
-          onClose={() => setPaletteOpen(false)}
+        <SessionTree
+          sessions={sessions}
+          projects={projects}
+          error={error}
+          activeTab={activeTab}
+          onOpenSession={openSession}
+          onOpenProject={openProject}
+          onSpawn={spawn}
         />
-      )}
+
+        <main className="stage">
+          <div className="tabs">
+            <button className={`tab${activeTab === OVERVIEW ? ' on' : ''}`} onClick={() => setActiveTab(OVERVIEW)}>
+              ⌂ Overview
+            </button>
+            {tabs.map(t => {
+              const st = t.kind === 'session' ? statusOf(t.id) : undefined
+              return (
+                <button key={t.id} className={`tab${t.id === activeTab ? ' on' : ''}`}
+                  data-tab-id={t.id} data-session-id={t.kind === 'session' ? t.id : undefined}
+                  onClick={() => setActiveTab(t.id)}>
+                  {st && <StatusDot status={st} />}
+                  {t.title}
+                  <span className="x" onClick={e => { e.stopPropagation(); closeTab(t.id) }}>✕</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="stage-body">
+            {activeTab === OVERVIEW && (
+              <Overview
+                projects={projects}
+                sessions={sessions}
+                error={error}
+                ghConnected={ghUp}
+                onSpawn={spawn}
+                onOpenSession={openSession}
+                onOpenProject={openProject}
+              />
+            )}
+            {tabs.map(t => t.kind === 'session'
+              ? <TerminalView key={t.id} sessionId={t.id} active={t.id === activeTab} />
+              : (
+                <div key={t.id} className="ph-host" hidden={t.id !== activeTab}>
+                  <ProjectHome name={t.name} root={t.root} ghConnected={ghUp} onSpawn={spawn} />
+                </div>
+              ))}
+          </div>
+
+          <div className="statusbar">
+            <span className="ok">● {live} session{live === 1 ? '' : 's'}</span>
+            {waiting > 0 && <span className="warn">{waiting} waiting</span>}
+            <span className="right">Ctrl+K · theme: midnight</span>
+          </div>
+        </main>
+
+        {paletteOpen && (
+          <Palette
+            actions={buildActions({
+              projects: projects ?? [],
+              sessions,
+              onSpawn: spawn,
+              onOpenProject: openProject,
+              onOpenSession: openSession,
+            })}
+            onClose={() => setPaletteOpen(false)}
+          />
+        )}
       </div>
     </div>
   )
