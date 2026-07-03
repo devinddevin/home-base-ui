@@ -154,6 +154,16 @@ describe('S-11/S-7: restoreProjectTabs — revisiting a project restores its arr
     expect(r.tabs).toEqual([{ kind: 'placeholder', spawnKind: 'claude', cwd: '/p/alpha' }])
   })
 
+  it('S-11: descriptor identity ignores JSON key order (judge finding)', () => {
+    const reordered = JSON.parse('{"cwd":"/p/alpha","spawnKind":"bash","kind":"session"}')
+    const r = restoreProjectTabs(
+      { tabs: [reordered], right: [] },
+      [sess('/p/alpha')], // same session, canonical key order
+      [live('s1', '/p/alpha')],
+    )
+    expect(r.tabs).toEqual([]) // already open — no false placeholder
+  })
+
   it('S-11: sessions already claimed by open tabs are not reclaimed', () => {
     const r = restoreProjectTabs(saved, [sess('/p/alpha')], [live('s1', '/p/alpha')])
     // the saved bash tab is already open; s1 belongs to it — nothing else may claim s1

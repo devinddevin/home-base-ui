@@ -102,6 +102,7 @@ export default function App() {
       getPrefs().catch(() => ({} as Record<string, unknown>)),
       getSessions().catch(() => [] as SessionInfo[]),
     ]).then(([prefs, list]) => {
+      lastPrefs.current = prefs
       rememberSessions(list)
       const live = list.filter(s => s.status !== 'exited')
       const byId = new Map(live.map(s => [s.id, s]))
@@ -138,6 +139,7 @@ export default function App() {
   // each change cancels the pending timer, so without it the last persisted
   // state can be arbitrarily stale.
   const firstPendingPersist = useRef<number | null>(null)
+  const lastPrefs = useRef<Record<string, unknown>>({}) // last doc we read — pagehide merge base
   useEffect(() => {
     if (!restored.current) return
     firstPendingPersist.current ??= Date.now()
@@ -157,10 +159,34 @@ export default function App() {
       savedProjects.current = layout.projects
       const fresh = await getPrefs().catch(() => null)
       if (fresh === null) return
+      lastPrefs.current = fresh
       await putPrefs({ ...fresh, layout }).catch(() => { /* best-effort */ })
     }, overdue ? 0 : PERSIST_DEBOUNCE_MS)
     return () => clearTimeout(t)
   }, [stage, sessions]) // sessions: meta for session-tab descriptors
+
+  // S-11: closing/reloading inside the debounce window must not lose the
+  // arrangement — pagehide sends a final keepalive PUT (merged over the last
+  // prefs we saw; no time for a fresh read on the way out).
+  useEffect(() => {
+    const flush = () => {
+      if (!restored.current) return
+      const st = stageRef.current
+      const layout = serializeLayout(
+        st.tabs.map(tab => ({ id: tab.id, descriptor: descriptorOf(tab) })),
+        st.rightIds, st.activeTab, st.activeLeft, st.activeRight,
+      )
+      layout.projects = { ...savedProjects.current, ...layout.projects }
+      void fetch('/api/prefs', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...lastPrefs.current, layout }),
+        keepalive: true,
+      }).catch(() => {})
+    }
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
+  }, [])
 
   const focusTab = (id: string) => dispatch({ type: 'focus', id })
   const openSession = (id: string) => {

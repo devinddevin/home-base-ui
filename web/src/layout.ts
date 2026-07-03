@@ -93,6 +93,18 @@ export function reconcileLayout(layout: StageLayout, live: SessionInfo[]): Resto
 
 const projectKey = (d: TabDescriptor) => (d.kind === 'project' ? d.path : d.cwd)
 
+/** Field-wise identity — JSON key order in a stored prefs file is not
+ * semantic, so stringify comparison would create false placeholders. */
+const sameDescriptor = (a: TabDescriptor, b: TabDescriptor): boolean => {
+  if (a.kind === 'session' && b.kind === 'session') {
+    return a.spawnKind === b.spawnKind && a.cwd === b.cwd
+  }
+  if (a.kind === 'project' && b.kind === 'project') {
+    return a.name === b.name && a.root === b.root && a.path === b.path
+  }
+  return false
+}
+
 /** S-11: serialize the open arrangement — the global stage, plus a snapshot
  * of each project's own sub-arrangement ("persists per project"). Entries
  * with a null descriptor (untranslatable tabs) are dropped. */
@@ -148,7 +160,7 @@ export function restoreProjectTabs(
   const tabs: RestoredTab[] = []
   const rightFlags: boolean[] = []
   saved.tabs.forEach((d, i) => {
-    const openIdx = openLeft.findIndex(o => JSON.stringify(o) === JSON.stringify(d))
+    const openIdx = openLeft.findIndex(o => sameDescriptor(o, d))
     if (openIdx !== -1) {
       openLeft.splice(openIdx, 1) // already open — one open tab covers one saved instance
       return
