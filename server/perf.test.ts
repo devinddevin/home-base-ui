@@ -29,8 +29,10 @@ const attach = (id: string): Promise<WebSocket> => new Promise((resolve, reject)
 /** one keystroke → first pty output byte, in ms */
 const echoOnce = (ws: WebSocket): Promise<number> => new Promise(resolve => {
   const t0 = process.hrtime.bigint()
-  const onMsg = (data: unknown) => {
-    if (typeof data === 'string') return // control frame, not echo
+  // ws delivers even text frames as Buffers — isBinary is the real
+  // control-vs-pty discriminator (review finding: a typeof check is dead)
+  const onMsg = (_data: unknown, isBinary: boolean) => {
+    if (!isBinary) return // control frame, not echo
     ws.off('message', onMsg)
     resolve(Number(process.hrtime.bigint() - t0) / 1e6)
   }
@@ -42,19 +44,27 @@ describe('S-51: keystroke echo under concurrent load', () => {
   it('S-51: p95 echo < 50 ms with 10 concurrent live sessions', async () => {
     const ids = await Promise.all(Array.from({ length: 10 }, () => spawnBash(base)))
     const sockets = await Promise.all(ids.map(attach))
-    await new Promise(r => setTimeout(r, 1500)) // shells settle their prompts
+    try {
+      await new Promise(r => setTimeout(r, 1500)) // shells settle their prompts
 
-    const lat: number[] = []
-    for (let round = 0; round < 10; round++) {
-      lat.push(...await Promise.all(sockets.map(echoOnce))) // all typing at once
-      await new Promise(r => setTimeout(r, 30))
+      const lat: number[] = []
+      for (let round = 0; round < 10; round++) {
+        lat.push(...await Promise.all(sockets.map(echoOnce))) // all typing at once
+        await new Promise(r => setTimeout(r, 30))
+      }
+      lat.sort((a, b) => a - b)
+      const p95 = lat[Math.floor(lat.length * 0.95)]!
+      // eslint-disable-next-line no-console
+      console.log(`S-51 echo: n=${lat.length} p50=${lat[Math.floor(lat.length / 2)]!.toFixed(1)} ms p95=${p95.toFixed(1)} ms`)
+      expect(p95).toBeLessThan(50)
+    } finally {
+      // detach ≠ kill (S-6): end the shells too, or 10 bashes outlive the
+      // test — and a failed assertion must still clean up (judge finding)
+      for (const ws of sockets) {
+        try { ws.send(JSON.stringify({ type: 'input', data: 'exit\r' })) } catch { /* already closed */ }
+        ws.close()
+      }
     }
-    lat.sort((a, b) => a - b)
-    const p95 = lat[Math.floor(lat.length * 0.95)]!
-    // eslint-disable-next-line no-console
-    console.log(`S-51 echo: n=${lat.length} p50=${lat[Math.floor(lat.length / 2)]!.toFixed(1)} ms p95=${p95.toFixed(1)} ms`)
-    expect(p95).toBeLessThan(50)
-    for (const ws of sockets) ws.close()
   }, 30000)
 })
 
