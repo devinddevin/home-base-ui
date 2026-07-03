@@ -88,6 +88,21 @@ describe('S-23: denied or undecided permission degrades quietly', () => {
     expect(calls.shows).toEqual(['claude · alpha is waiting for input'])
   })
 
+  it('S-8/S-9: a session that resumed during the pending ask does not fire a stale notification', async () => {
+    const { deps, calls } = fakeDeps('default')
+    let resolveAsk!: (p: NotificationPermission) => void
+    deps.requestPermission = () => {
+      calls.requests++
+      return new Promise(r => { resolveAsk = r })
+    }
+    const n = createNotifier(deps)
+    const suspended = n.onSessions([session('a', 'waiting')]) // prompts, suspends
+    await n.onSessions([session('a', 'running')]) // user answered the terminal instead
+    resolveAsk('granted')
+    await suspended
+    expect(calls.shows).toHaveLength(0) // 'a' no longer needs you
+  })
+
   it('S-8: edges arriving while the permission ask is pending are not dropped', async () => {
     const { deps, calls } = fakeDeps('default')
     let resolveAsk!: (p: NotificationPermission) => void

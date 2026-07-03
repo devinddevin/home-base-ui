@@ -45,7 +45,12 @@ export function createNotifier(deps: NotifyDeps) {
         perm = pendingAsk ? await pendingAsk : perm
       }
       if (perm !== 'granted') return
-      for (const s of newly) deps.show('Needs you', `${titleFor(s.kind, s.cwd)} is waiting for input`)
+      // the prompt may have stayed open a while — only notify sessions that
+      // still need you per the latest snapshot (prev tracks it across calls)
+      for (const s of newly) {
+        if (prev.get(s.id) !== 'waiting') continue
+        deps.show('Needs you', `${titleFor(s.kind, s.cwd)} is waiting for input`)
+      }
     },
   }
 }
