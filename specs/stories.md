@@ -216,7 +216,7 @@
     marks, not icons (icons.test.tsx enforces the forbidden list); tab
     Delete-key close moves DOM focus with the selection; roving tabindex +
     arrow-key tab navigation deferred to T-19's keyboard model (S-80).
-- [ ] **T-18 — Session lifecycle + attention** (L)
+- [x] **T-18 — Session lifecycle + attention** (L)
   - Covers: S-70, S-71, S-72, S-73, S-74, S-75, S-76
   - Verified by: kill e2e (pty gone from registry + tree within 2 s; SIGKILL
     path unit-tested with a SIGHUP-ignoring child); OSC title/cwd unit tests;
