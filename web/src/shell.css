@@ -146,7 +146,7 @@
 .tree-item .acts { margin-top: 4px; display: flex; gap: 8px; }
 
 /* status glyphs (S-5) */
-.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+.dot { width: 7px; height: 7px; border-radius: var(--r-pill); display: inline-block; flex: none; }
 .dot[data-status='running'] { background: var(--ok); box-shadow: 0 0 6px var(--ok-glow); }
 .dot[data-status='waiting'] { background: var(--warn); box-shadow: 0 0 6px var(--warn-glow); }
 .dot[data-status='idle'] { background: var(--idle); }

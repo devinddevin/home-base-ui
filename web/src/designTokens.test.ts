@@ -50,8 +50,8 @@ describe('S-60: token scales', () => {
     }
   })
 
-  it('S-60: every border-radius reads the radius scale (or 50% for circles)', () => {
-    const allowed = new Set(['var(--radius)', 'var(--r-sm)', 'var(--r-xs)', 'var(--r-pill)', '50%'])
+  it('S-60: every border-radius reads the radius scale', () => {
+    const allowed = new Set(['var(--radius)', 'var(--r-sm)', 'var(--r-xs)', 'var(--r-pill)'])
     for (const d of decls('border-radius')) {
       expect(allowed.has(d.value), `${d.selector} { border-radius: ${d.value} }`).toBe(true)
     }
