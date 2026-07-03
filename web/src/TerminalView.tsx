@@ -105,10 +105,17 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
       }
       return true
     })
-    // S-78: copy-on-select (the ref tracks the persisted toggle live)
+    // S-78: copy-on-select (the ref tracks the persisted toggle live) —
+    // debounced: a drag fires selection changes continuously, and one write
+    // when the selection settles beats clipboard thrash (judge finding)
+    let copyTimer: ReturnType<typeof setTimeout> | undefined
     const onSelect = term.onSelectionChange(() => {
-      if (copyRef.current && term.hasSelection())
-        void navigator.clipboard?.writeText(term.getSelection()).catch(() => {})
+      if (!copyRef.current) return
+      clearTimeout(copyTimer)
+      copyTimer = setTimeout(() => {
+        if (term.hasSelection())
+          void navigator.clipboard?.writeText(term.getSelection()).catch(() => {})
+      }, 150)
     })
 
     // S-79: count lines that arrive while scrolled up; the anchor re-pins to
@@ -219,6 +226,7 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
     return () => {
       done = true
       if (pillRaf) cancelAnimationFrame(pillRaf)
+      clearTimeout(copyTimer)
       if (retryTimer) clearTimeout(retryTimer)
       ro.disconnect()
       refitRef.current = () => {}
