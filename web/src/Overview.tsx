@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import { PHASES, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
+import { PHASES, PROJECT_NAME_RE, STACKS, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
 import { phaseIndex, ProjectActions, ProjectMeta } from './ProjectBits.js'
 import { titleFor } from './format.js'
-
-const STACKS = ['node-ts', 'python', 'rust', 'generic']
 
 /** S-16: the "+ New project" card — name + stack, runs new-project.sh in a
  * visible scaffold terminal. */
@@ -13,13 +11,13 @@ function NewProjectCard({ open, onToggle, onSubmit }: {
   onSubmit: (name: string, stack: string) => void
 }) {
   const [name, setName] = useState('')
-  const [stack, setStack] = useState(STACKS[0]!)
+  const [stack, setStack] = useState<string>(STACKS[0])
   if (!open) {
     return (
       <button className="ov-card ov-new" onClick={() => onToggle(true)}>+ New project</button>
     )
   }
-  const valid = /^[a-z0-9][a-z0-9-]{0,49}$/.test(name)
+  const valid = PROJECT_NAME_RE.test(name)
   return (
     <div className="ov-card ov-new-form">
       <div className="hd"><span className="nm">New project</span></div>

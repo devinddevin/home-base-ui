@@ -54,7 +54,7 @@ describe('S-51: keystroke echo under concurrent load', () => {
       }
       lat.sort((a, b) => a - b)
       const p95 = lat[Math.floor(lat.length * 0.95)]!
-      // eslint-disable-next-line no-console
+       
       console.log(`S-51 echo: n=${lat.length} p50=${lat[Math.floor(lat.length / 2)]!.toFixed(1)} ms p95=${p95.toFixed(1)} ms`)
       expect(p95).toBeLessThan(50)
     } finally {
@@ -79,7 +79,7 @@ describe('S-50: warm-load server budget', () => {
     const responses = await Promise.all(BOOT.map(p => fetch(base + p)))
     const ms = Date.now() - t0
     for (const r of responses) expect(r.status).toBe(200)
-    // eslint-disable-next-line no-console
+     
     console.log(`S-50 server half: boot fetches in ${ms} ms (browser total budget 1000 ms)`)
     expect(ms).toBeLessThan(500) // leaves ≥500 ms for the client to render
   }, 30000)

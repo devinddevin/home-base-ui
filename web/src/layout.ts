@@ -19,7 +19,10 @@ export interface RestoredLayout {
   activeRight: number | null
 }
 
-const SPAWN_KINDS = ['bash', 'claude', 'task', 'scaffold']
+// no 'scaffold': scaffolds are one-shot (name+stack aren't persisted and the
+// script can't run twice), so saved layouts drop them instead of restoring a
+// placeholder whose respawn can only error (altitude finding)
+const SPAWN_KINDS = ['bash', 'claude', 'task']
 const ROOTS = ['home-base', 'projects']
 
 const isTaskRef = (t: unknown): t is TaskRef => {

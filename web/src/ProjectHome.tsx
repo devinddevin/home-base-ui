@@ -6,15 +6,17 @@ import {
 } from './api.js'
 import { nextActionFor } from './nextAction.js'
 import { phaseIndex, ProjectMeta } from './ProjectBits.js'
+import { usePoll } from './usePoll.js'
 
 interface Props {
   name: string
   root: ProjectRoot
-  path: string
   ghConnected: boolean
+  /** polling (tasks) runs only for the visible pane tab */
+  active: boolean
   onSpawn: (kind: SpawnKind, cwd: string) => void
-  /** S-12: open a specs/*.md preview tab */
-  onOpenPreview: (p: { name: string; root: ProjectRoot; path: string }, file: string) => void
+  /** S-12: open this project's specs/<file> preview tab */
+  onOpenPreview: (file: string) => void
   /** S-13: surface the spawned task terminal; the ref lets it respawn (S-7) */
   onOpenTaskSession: (s: SessionInfo, task: TaskRef) => void
 }
@@ -22,25 +24,19 @@ interface Props {
 const TASKS_REFRESH_MS = 2000 // a run just finished? the list catches up fast
 
 /** S-13: runnable tasks with last exit code + duration. */
-function TasksPanel({ name, root, onRun }: {
+function TasksPanel({ name, root, active, onRun }: {
   name: string
   root: ProjectRoot
+  active: boolean
   onRun: (s: SessionInfo, task: TaskRef) => void
 }) {
   const [tasks, setTasks] = useState<TaskWithRun[] | null>(null)
   const [running, setRunning] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let stop = false
-    const load = () => getTasks(name, root).then(r => { if (!stop) setTasks(r.tasks) }).catch(() => {})
-    load()
-    const t = setInterval(load, TASKS_REFRESH_MS)
-    return () => {
-      stop = true
-      clearInterval(t)
-    }
-  }, [name, root])
+  usePoll(live =>
+    getTasks(name, root).then(r => { if (live()) setTasks(r.tasks) }).catch(() => {}),
+  TASKS_REFRESH_MS, active, [name, root])
 
   if (!tasks || tasks.length === 0) return null
   const run = async (taskId: string) => {
@@ -82,15 +78,18 @@ function TasksPanel({ name, root, onRun }: {
 // suppressing "missing" would be indistinguishable from "no status").
 // S-12: existing artifacts open in a preview tab on click.
 const ARTIFACT_MARK: Record<ArtifactState, string> = { filled: '✓', template: '…', missing: '—' }
-const artifactRow = (file: string, state: ArtifactState, onOpen?: () => void) => (
-  <span
-    key={file}
-    className={`${state === 'filled' ? 'ok' : state === 'missing' ? 'muted' : ''}${onOpen && state !== 'missing' ? ' link' : ''}`}
-    onClick={state !== 'missing' ? onOpen : undefined}
-  >
-    {file} {ARTIFACT_MARK[state]}
-  </span>
-)
+const artifactRow = (file: string, state: ArtifactState, onOpen: () => void) => {
+  const clickable = state !== 'missing'
+  return (
+    <span
+      key={file}
+      className={`${state === 'filled' ? 'ok' : state === 'missing' ? 'muted' : ''}${clickable ? ' link' : ''}`}
+      onClick={clickable ? onOpen : undefined}
+    >
+      {file} {ARTIFACT_MARK[state]}
+    </span>
+  )
+}
 
 /** S-4: per-phase artifact evidence inside each pipeline segment.
  * S-12: clicking an existing artifact opens its markdown preview. */
@@ -125,7 +124,7 @@ const CI_CHIP: Record<CiState, { text: string; cls: string }> = {
   pending: { text: 'CI …', cls: '' },
 }
 
-export default function ProjectHome({ name, root, path, ghConnected, onSpawn, onOpenPreview, onOpenTaskSession }: Props) {
+export default function ProjectHome({ name, root, ghConnected, active, onSpawn, onOpenPreview, onOpenTaskSession }: Props) {
   const [home, setHome] = useState<Home | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -159,7 +158,7 @@ export default function ProjectHome({ name, root, path, ghConnected, onSpawn, on
             <div key={ph} className={`ph-ph${i < at ? ' done' : i === at ? ' cur' : ''}`} data-ph={ph}>
               <span className="t">{i < at ? <span className="chk">✓ </span> : i === at ? '▶ ' : ''}{ph}</span>
               <div className="ph-art">
-                {artifactsFor(ph, home, file => onOpenPreview({ name, root, path }, file))}
+                {artifactsFor(ph, home, onOpenPreview)}
               </div>
             </div>
           ))}
@@ -207,7 +206,7 @@ export default function ProjectHome({ name, root, path, ghConnected, onSpawn, on
       </div>
 
       <div className="ph-next">
-        <TasksPanel name={name} root={root} onRun={onOpenTaskSession} />
+        <TasksPanel name={name} root={root} active={active} onRun={onOpenTaskSession} />
       </div>
     </div>
   )

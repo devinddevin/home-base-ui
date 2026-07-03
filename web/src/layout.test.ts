@@ -97,6 +97,14 @@ describe('S-11: sanitizeLayout — no stored prefs document may crash restore', 
     expect(s?.projects).toEqual({})
   })
 
+  it('S-7/S-16: scaffold descriptors are dropped — one-shot, never respawnable', () => {
+    const s = sanitizeLayout({
+      tabs: [{ kind: 'session', spawnKind: 'scaffold', cwd: '/p/a' }, sess('/p/a')],
+      right: [], active: null,
+    })
+    expect(s?.tabs).toEqual([sess('/p/a')])
+  })
+
   it('S-7/S-13: task refs round-trip through sanitize; malformed ones drop the tab', () => {
     const task = { name: 'a', root: 'projects', taskId: 'npm:test' }
     const s = sanitizeLayout({
