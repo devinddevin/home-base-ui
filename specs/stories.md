@@ -138,11 +138,22 @@
     at all" — task plumbing yielded no cheap batch signal; revisit only if a
     real need shows. pty cwd jail deliberately widened to the workspace roots
     (projects dir may live outside $HOME; S-24-tested).
-- [ ] **T-13 — Theming: presets, appearance panel, custom migration** (M)
+- [x] **T-13 — Theming: presets, appearance panel, custom migration** (M) — PR #36
   - Covers: S-14, S-15
   - Verified by: Ember restyles entire shell + terminals and survives restart;
     old custom theme file appears unchanged in the list.
   - Depends on: T-5, T-11
+  - Notes: themes keep the old cockpit's 14-key + ansi16 shape; theme.ts
+    derives ~40 vars (presets pin exact values); shell.css fully tokenized
+    with a static midnight :root fallback; xterm re-themes via onThemeChange.
+    Review rounds: namespaced theme ids (judge — custom "Midnight" shadowed
+    by the preset), prefs-writer race fixed by themeIdRef in every writer,
+    --term-bg = terminal.background (off-shade ring), old settings.json
+    activeTheme migrated via oldActive. Standards: speculative PUT write
+    path deleted (no editor in spec) — /api/themes is GET-only, architecture
+    doc corrected; S-52 lint jail caught a direct-fs-write draft. Chromium
+    e2e: 8/8 (restyle, live terminal, restart survival, byte-unchanged
+    custom). Judge pass 2: no defensible findings.
 - [ ] **T-14 — Perf verification + cutover** (M)
   - Covers: S-50, S-51
   - Verified by: benchmark numbers in PR (<1 s warm load, <50 ms p95 echo @ 10
