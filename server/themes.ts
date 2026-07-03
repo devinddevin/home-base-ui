@@ -1,15 +1,13 @@
 /** S-14/S-15: themes API. Custom themes are the OLD cockpit's files in
  * `${configDir}/themes/*.json`, served unchanged (S-15) — this router never
- * rewrites them. Presets live in the web bundle (they're design tokens, not
- * data); the active choice persists in prefs. PUT writes one validated
- * custom theme using the old cockpit's slug scheme, keeping the two apps'
- * theme stores interchangeable. */
+ * writes them (the spec has no theme editor; the old cockpit remains the
+ * only writer of these files). Presets live in the web bundle (they're
+ * design tokens, not data); the active choice persists in prefs. */
 import { Router } from 'express'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
-import { writeConfigFile } from './prefs.js'
 import type { Theme } from './types.js'
 
 const UI_KEYS = ['bg0', 'bg1', 'bg2', 'border', 'text', 'textDim', 'accent',
@@ -33,7 +31,9 @@ export function createThemesRouter(cfg: Config = CONFIG): Router {
   const themesDir = path.join(cfg.configDir, 'themes')
   const router = Router()
 
-  // S-15: custom themes saved by the old cockpit appear in the list unchanged
+  // S-15: custom themes saved by the old cockpit appear in the list unchanged.
+  // oldActive carries the old cockpit's settings.json activeTheme so the
+  // migration keeps the user's selection, not just their files.
   router.get('/themes', async (_req, res) => {
     let custom: Theme[] = []
     try {
@@ -44,24 +44,12 @@ export function createThemesRouter(cfg: Config = CONFIG): Router {
       }))
       custom = docs.filter((t): t is Theme => validateTheme(t) === null)
     } catch { /* no themes dir yet — empty list, not an error */ }
-    res.json({ custom })
-  })
-
-  router.put('/themes', async (req, res) => {
-    const theme = (req.body as { theme?: Theme } | undefined)?.theme
-    const err = validateTheme(theme)
-    if (err) {
-      res.status(400).json({ error: err })
-      return
-    }
-    const slug = theme!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-    if (!slug) {
-      res.status(400).json({ error: 'name must contain letters or digits' })
-      return
-    }
-    // file contract: writes go through prefs.ts (S-52), land under configDir
-    await writeConfigFile(path.join('themes', `${slug}.json`), JSON.stringify(theme, null, 2), cfg)
-    res.json({ ok: true })
+    let oldActive: string | null = null
+    try {
+      const settings = JSON.parse(await readFile(path.join(cfg.configDir, 'settings.json'), 'utf8')) as { activeTheme?: unknown }
+      if (typeof settings.activeTheme === 'string') oldActive = settings.activeTheme
+    } catch { /* no old cockpit settings — nothing to migrate */ }
+    res.json({ custom, oldActive })
   })
 
   return router

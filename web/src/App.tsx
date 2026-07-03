@@ -4,7 +4,7 @@ import {
   type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor, type TaskRef, type Theme,
 } from './api.js'
 import Appearance from './Appearance.js'
-import { applyTheme, DEFAULT_THEME, PRESETS } from './theme.js'
+import { applyTheme, DEFAULT_THEME, PRESETS, resolveThemeId, themeIdOf } from './theme.js'
 import { buildActions, contributeActions } from './actions.js'
 import { basename, titleFor } from './format.js'
 import { reconcileLayout, restoreProjectTabs, sanitizeLayout, serializeLayout, type RestoredTab } from './layout.js'
@@ -114,13 +114,18 @@ export default function App() {
     Promise.all([
       getPrefs().catch(() => ({} as Record<string, unknown>)),
       getSessions().catch(() => [] as SessionInfo[]),
-      getThemes().catch(() => ({ custom: [] as Theme[] })),
+      getThemes().catch(() => ({ custom: [] as Theme[], oldActive: null })),
     ]).then(([prefs, list, themes]) => {
       lastPrefs.current = prefs
       customThemes.current = themes.custom
-      const saved = [...PRESETS, ...themes.custom]
-        .find(t => t.name === (typeof prefs.theme === 'string' ? prefs.theme : DEFAULT_THEME))
-      if (saved) pickThemeLocal(saved) // unknown/deleted name → midnight fallback
+      // no choice in prefs yet → migrate the OLD cockpit's persisted
+      // selection when it names a custom theme we can still see (S-15's
+      // "unchanged" should include what the user was looking at)
+      const migrated = themes.custom.some(t => t.name === themes.oldActive)
+        ? `custom:${themes.oldActive}` : DEFAULT_THEME
+      const savedId = typeof prefs.theme === 'string' ? prefs.theme : migrated
+      const saved = resolveThemeId(savedId, themes.custom)
+      if (saved) pickThemeLocal(saved, savedId) // unknown/deleted id → midnight fallback
       rememberSessions(list)
       const live = list.filter(s => s.status !== 'exited')
       const byId = new Map(live.map(s => [s.id, s]))
@@ -178,7 +183,7 @@ export default function App() {
       const fresh = await getPrefs().catch(() => null)
       if (fresh === null) return
       lastPrefs.current = fresh
-      await putPrefs({ ...fresh, layout }).catch(() => { /* best-effort */ })
+      await putPrefs({ ...fresh, layout, theme: themeIdRef.current }).catch(() => { /* best-effort */ })
     }, overdue ? 0 : PERSIST_DEBOUNCE_MS)
     return () => clearTimeout(t)
   }, [stage, sessions]) // sessions: meta for session-tab descriptors
@@ -198,7 +203,7 @@ export default function App() {
       void fetch('/api/prefs', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...lastPrefs.current, layout }),
+        body: JSON.stringify({ ...lastPrefs.current, layout, theme: themeIdRef.current }),
         keepalive: true,
       }).catch(() => {})
     }
@@ -309,15 +314,25 @@ export default function App() {
   // each other's keys.
   const customThemes = useRef<Theme[]>([])
   const [themeName, setThemeName] = useState(DEFAULT_THEME)
-  const pickThemeLocal = (t: Theme) => {
+  const [themeId, setThemeId] = useState(DEFAULT_THEME)
+  // the persist effect and pagehide flush read this ref, so EVERY prefs
+  // writer asserts the current theme — a debounced layout write racing a
+  // theme pick can no longer revert the key (spec-review finding)
+  const themeIdRef = useRef(DEFAULT_THEME)
+  themeIdRef.current = themeId
+  const pickThemeLocal = (t: Theme, id: string) => {
     applyTheme(t)
     setThemeName(t.name)
+    setThemeId(id)
+    themeIdRef.current = id // state set is async; writers may read before re-render
   }
-  const pickTheme = async (t: Theme) => {
-    pickThemeLocal(t)
+  // persisted as the namespaced id, so a custom theme sharing a preset's
+  // name survives restarts as itself (judge finding)
+  const pickTheme = async (t: Theme, id: string) => {
+    pickThemeLocal(t, id)
     const fresh = await getPrefs().catch(() => null)
-    if (fresh === null) return
-    lastPrefs.current = { ...fresh, theme: t.name }
+    if (fresh === null) return // the next layout persist will carry the theme
+    lastPrefs.current = { ...fresh, theme: id }
     await putPrefs(lastPrefs.current).catch(() => { /* best-effort */ })
   }
   const [showAppearance, setShowAppearance] = useState(false)
@@ -325,10 +340,15 @@ export default function App() {
   // per known theme, plus the panel itself.
   useEffect(() => contributeActions(() => [
     { id: 'appearance', title: 'Appearance — theme panel', run: () => setShowAppearance(true) },
-    ...[...PRESETS, ...customThemes.current].map(t => ({
+    ...PRESETS.map(t => ({
       id: `theme:${t.name}`,
       title: `Theme: ${t.name}`,
-      run: () => void pickTheme(t),
+      run: () => void pickTheme(t, themeIdOf(t, false)),
+    })),
+    ...customThemes.current.map(t => ({
+      id: `theme:${themeIdOf(t, true)}`,
+      title: `Theme: ${t.name} (custom)`,
+      run: () => void pickTheme(t, themeIdOf(t, true)),
     })),
   ]), [])
 
@@ -486,8 +506,8 @@ export default function App() {
 
         {showAppearance && (
           <Appearance
-            activeName={themeName}
-            onPick={t => void pickTheme(t)}
+            activeId={themeId}
+            onPick={(t, custom) => void pickTheme(t, themeIdOf(t, custom))}
             onClose={() => setShowAppearance(false)}
           />
         )}

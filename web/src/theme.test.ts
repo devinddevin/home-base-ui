@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { validateTheme } from '../../server/themes.js'
 import {
   alpha, applyTheme, currentTheme, deriveVars, DAYLIGHT, EMBER, MIDNIGHT,
-  mix, onThemeChange, PRESETS, xtermTheme,
+  mix, onThemeChange, PRESETS, resolveThemeId, themeIdOf, xtermTheme,
 } from './theme.js'
 
 describe('S-14: presets', () => {
@@ -54,12 +54,31 @@ describe('S-14: applyTheme restyles the shell', () => {
   })
 })
 
+describe('S-14: theme identity survives name collisions (judge finding)', () => {
+  it('S-14: a custom theme named like a preset resolves to itself, not the preset', () => {
+    const impostor = { ...EMBER, name: 'Midnight' }
+    expect(resolveThemeId(themeIdOf(impostor, true), [impostor])).toBe(impostor)
+    expect(resolveThemeId('Midnight', [impostor])).toBe(MIDNIGHT)
+    expect(resolveThemeId('custom:Gone', [])).toBeNull()
+    expect(resolveThemeId('Nope', [impostor])).toBeNull()
+  })
+})
+
 describe('S-14: terminal theming', () => {
   it('S-14: the 16-slot ansi palette maps onto xterm colors', () => {
     const t = xtermTheme(MIDNIGHT)
     expect(t.background).toBe(MIDNIGHT.terminal.background)
     expect(t.red).toBe(MIDNIGHT.terminal.ansi[1])
     expect(t.brightWhite).toBe(MIDNIGHT.terminal.ansi[15])
+  })
+
+  it('S-14: the pane padding paints the terminal background — no off-shade ring', () => {
+    applyTheme(EMBER)
+    expect(document.documentElement.style.getPropertyValue('--term-bg'))
+      .toBe(EMBER.terminal.background)
+    applyTheme(MIDNIGHT)
+    expect(document.documentElement.style.getPropertyValue('--term-bg'))
+      .toBe(MIDNIGHT.terminal.background)
   })
 })
 

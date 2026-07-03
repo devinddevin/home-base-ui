@@ -46,16 +46,9 @@ export const getSpecFile = (name: string, root: ProjectRoot, file: string) =>
   get<{ content: string; mtime: number }>(
     `/api/projects/${encodeURIComponent(name)}/spec/${encodeURIComponent(file)}?root=${root}`)
 
-// S-15: custom themes from the old cockpit's config dir, unchanged
-export const getThemes = () => get<{ custom: Theme[] }>('/api/themes')
-export async function putTheme(theme: Theme): Promise<void> {
-  const res = await fetch('/api/themes', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ theme }),
-  })
-  if (!res.ok) throw new Error((await res.json().catch(() => ({})) as { error?: string }).error ?? `themes: ${res.status}`)
-}
+// S-15: custom themes from the old cockpit's config dir, unchanged; oldActive
+// is the old cockpit's persisted selection (migrated when prefs has no theme)
+export const getThemes = () => get<{ custom: Theme[]; oldActive: string | null }>('/api/themes')
 
 export type PrefsDoc = Record<string, unknown>
 export const getPrefs = () => get<PrefsDoc>('/api/prefs')

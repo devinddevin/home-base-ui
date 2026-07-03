@@ -31,17 +31,6 @@ export async function writePrefs(doc: Record<string, unknown>, cfg: Config = CON
   await fs.promises.rename(tmp, prefsPath(cfg))
 }
 
-/** S-52: atomic write for OTHER files under configDir (theme files). Lives
- * here so this module stays the only disk writer; same write-then-rename
- * crash safety as prefs. relPath is joined under cfg.configDir. */
-export async function writeConfigFile(relPath: string, content: string, cfg: Config = CONFIG): Promise<void> {
-  const target = path.join(cfg.configDir, relPath)
-  await fs.promises.mkdir(path.dirname(target), { recursive: true })
-  const tmp = `${target}.${process.pid}.${writeSeq++}.tmp`
-  await fs.promises.writeFile(tmp, content)
-  await fs.promises.rename(tmp, target)
-}
-
 export function createPrefsRouter(cfg: Config = CONFIG): Router {
   const router = Router()
   router.get('/prefs', async (_req, res) => {

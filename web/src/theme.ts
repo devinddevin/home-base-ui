@@ -169,6 +169,17 @@ export const EMBER: Preset = {
 export const PRESETS: Preset[] = [MIDNIGHT, DAYLIGHT, EMBER]
 export const DEFAULT_THEME = MIDNIGHT.name
 
+/** The persisted identifier. Custom themes are namespaced (`custom:<name>`)
+ * so a custom theme named "Midnight" can't be shadowed by the preset on
+ * restore (judge finding) — and vice versa. */
+export const themeIdOf = (t: Theme, custom: boolean): string => (custom ? `custom:${t.name}` : t.name)
+
+export function resolveThemeId(id: string, custom: Theme[]): Theme | null {
+  return id.startsWith('custom:')
+    ? custom.find(t => themeIdOf(t, true) === id) ?? null
+    : PRESETS.find(t => t.name === id) ?? null
+}
+
 // ---- application + subscription (terminals re-theme live) ----
 
 export const xtermTheme = (t: Theme): XtermTheme => {
@@ -195,9 +206,12 @@ export function onThemeChange(cb: (t: Theme) => void): () => void {
 }
 
 /** S-14: restyle every surface — sets all vars on :root and notifies
- * subscribers. Presets pin exact vars; customs derive theirs. */
-export function applyTheme(theme: Theme): void {
-  const vars = { ...deriveVars(theme.ui), ...(theme as Preset).vars }
+ * subscribers. Presets pin exact vars; customs (plain Themes — Preset with
+ * no `vars`) derive theirs. */
+export function applyTheme(theme: Preset): void {
+  // the pane padding around xterm must paint the terminal's own background —
+  // a derived shade leaves an off-color ring on non-midnight themes
+  const vars = { ...deriveVars(theme.ui), '--term-bg': theme.terminal.background, ...theme.vars }
   for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v)
   current = theme
   for (const cb of listeners) cb(theme)

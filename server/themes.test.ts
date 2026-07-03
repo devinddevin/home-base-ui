@@ -50,7 +50,16 @@ describe('S-15: GET /api/themes serves old-cockpit custom themes unchanged', () 
     try {
       const res = await fetch(`${base}/api/themes`)
       expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ custom: [] })
+      expect(await res.json()).toEqual({ custom: [], oldActive: null })
+    } finally { server.close() }
+  })
+
+  it("S-15: the old cockpit's persisted selection surfaces as oldActive", async () => {
+    writeFileSync(path.join(cfg.configDir, 'settings.json'),
+      JSON.stringify({ activeTheme: 'My Custom', quickStartSeen: true }))
+    const { base, server } = await boot()
+    try {
+      expect((await (await fetch(`${base}/api/themes`)).json()).oldActive).toBe('My Custom')
     } finally { server.close() }
   })
 
@@ -71,47 +80,15 @@ describe('S-15: GET /api/themes serves old-cockpit custom themes unchanged', () 
   })
 })
 
-describe('S-14: PUT /api/themes saves a validated custom theme', () => {
-  it('S-14: valid theme → slugged file the old cockpit could read back', async () => {
-    const { base, server } = await boot()
-    try {
-      const theme = { ...oldCockpitTheme, name: 'Solar Flare!' }
-      const res = await fetch(`${base}/api/themes`, {
-        method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ theme }),
-      })
-      expect(res.status).toBe(200)
-      const written = JSON.parse(readFileSync(path.join(themesDir, 'solar-flare.json'), 'utf8'))
-      expect(written).toEqual(theme)
-      expect(validateTheme(written)).toBeNull()
-    } finally { server.close() }
-  })
-
-  it('S-14: invalid themes are rejected with the failing key', async () => {
-    const { base, server } = await boot()
-    try {
-      const bad = { ...oldCockpitTheme, ui: { ...oldCockpitTheme.ui, accent: undefined } }
-      const res = await fetch(`${base}/api/themes`, {
-        method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ theme: bad }),
-      })
-      expect(res.status).toBe(400)
-      expect((await res.json()).error).toBe('missing ui.accent')
-      expect((await fetch(`${base}/api/themes`, {
-        method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ theme: { ...oldCockpitTheme, name: '!!!' } }),
-      })).status).toBe(400)
-    } finally { server.close() }
-  })
-})
-
-describe('validateTheme agrees with the old cockpit on edge shapes', () => {
-  it('rejects short ansi, non-string entries, blank names', () => {
+describe('S-15: validateTheme agrees with the old cockpit on edge shapes', () => {
+  it('S-15: rejects short ansi, non-string entries, blank names', () => {
     expect(validateTheme(oldCockpitTheme)).toBeNull()
     expect(validateTheme({ ...oldCockpitTheme, name: '  ' })).toBe('missing name')
     expect(validateTheme({
       ...oldCockpitTheme,
       terminal: { ...oldCockpitTheme.terminal, ansi: oldCockpitTheme.terminal.ansi.slice(0, 15) },
     })).toMatch(/16/)
+    expect(validateTheme({ ...oldCockpitTheme, ui: { ...oldCockpitTheme.ui, accent: undefined } }))
+      .toBe('missing ui.accent')
   })
 })
