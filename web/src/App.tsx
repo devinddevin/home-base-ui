@@ -424,7 +424,7 @@ export default function App() {
         <div className="dead-card">
           <p>This <b>{t.spawnKind}</b> session in <span className="mono">{t.cwd}</span> died with the server.</p>
           <p className="dim">Nothing re-runs without your say-so.</p>
-          <button onClick={() => respawn(t)}>▶ Respawn {t.spawnKind}</button>
+          <button className="btn btn-primary" onClick={() => respawn(t)}>▶ Respawn {t.spawnKind}</button>
         </div>
       </div>
     )

@@ -34,6 +34,10 @@ export const alpha = (hex: string, a: number): string => {
   const [r, g, b] = parse(hex)
   return `rgba(${r}, ${g}, ${b}, ${a})`
 }
+const luminance = (hex: string): number => {
+  const [r, g, b] = parse(hex)
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+}
 
 // ---- derived vars: the extended palette every surface reads ----
 
@@ -86,6 +90,14 @@ export function deriveVars(theme: Theme): Record<string, string> {
     '--bad-tint-bg': mix(bg0, danger, 0.08),
     '--bad-tint-border': mix(border, danger, 0.25),
     '--scrim': 'rgba(0, 0, 0, 0.55)',
+    // S-61: elevation tiers — chrome (0) sits below the stage, cards (2)
+    // above it, overlays (3) on top. Dark themes elevate by lightening;
+    // light themes keep white surfaces and let the shadows carry depth.
+    '--surface-0': mix(bg0, dark, luminance(bg0) > 0.5 ? 0.06 : 0.12),
+    '--surface-2': luminance(bg0) > 0.5 ? bg1 : mix(bg1, '#ffffff', 0.025),
+    '--surface-3': luminance(bg0) > 0.5 ? bg1 : mix(bg1, '#ffffff', 0.06),
+    '--shadow-1': `0 1px 2px ${alpha(dark, luminance(bg0) > 0.5 ? 0.08 : 0.18)}`,
+    '--shadow-2': `0 16px 48px ${alpha(dark, luminance(bg0) > 0.5 ? 0.22 : 0.45)}, 0 0 0 1px ${mix(border, text, 0.08)}`,
     // owned by the terminal palette, not derived from ui: the pane padding
     // must paint exactly what xterm paints or every theme gets an off ring
     '--term-bg': theme.terminal.background,

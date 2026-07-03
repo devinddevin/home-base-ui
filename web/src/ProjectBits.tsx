@@ -16,7 +16,7 @@ export const ProjectMeta = ({ p }: { p: ProjectInfo }) => (
 
 export const ProjectActions = ({ p, onSpawn }: { p: ProjectInfo; onSpawn: (kind: SpawnKind, cwd: string) => void }) => (
   <>
-    <button onClick={() => onSpawn('claude', p.path)}>✦ Claude</button>
-    <button onClick={() => onSpawn('bash', p.path)}>⬒ Shell</button>
+    <button className="btn" onClick={() => onSpawn('claude', p.path)}>✦ Claude</button>
+    <button className="btn" onClick={() => onSpawn('bash', p.path)}>⬒ Shell</button>
   </>
 )

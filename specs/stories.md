@@ -179,7 +179,7 @@
 > mid-run merges. Spec IDs S-60…S-90 carry `(planned: T-n)` markers — each
 > story's PR removes the markers it delivers.
 
-- [ ] **T-15 — Design-system foundation** (M)
+- [x] **T-15 — Design-system foundation** (M)
   - Covers: S-60, S-61, S-62
   - Verified by: stylesheet audit test green (token scales only); theme.test.ts
     proves elevation tiers derive for presets + a synthetic custom theme;

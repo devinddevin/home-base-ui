@@ -6,6 +6,7 @@ import {
 } from './api.js'
 import { nextActionFor } from './nextAction.js'
 import { phaseIndex, ProjectMeta } from './ProjectBits.js'
+import { Chip, type ChipTone } from './ui.js'
 import { usePoll } from './usePoll.js'
 
 interface Props {
@@ -58,7 +59,7 @@ function TasksPanel({ name, root, active, onRun }: {
       {runError && <div className="ph-row err">{runError}</div>}
       {tasks.map(t => (
         <div key={t.id} className="ph-row" data-task-id={t.id}>
-          <button className="run" disabled={running} onClick={() => void run(t.id)}>▶</button>
+          <button className="btn run" disabled={running} onClick={() => void run(t.id)}>▶</button>
           <span className="id">{t.title}</span>
           {t.lastRun && (
             <span className={`exit ${t.lastRun.exitCode === 0 ? 'ok' : 'bad'}`}>
@@ -118,10 +119,10 @@ function artifactsFor(phase: Phase, h: Home, open: (file: string) => void): Reac
 }
 
 // S-4 wants a CI chip; null state degrades to '—' like every gh signal (S-20)
-const CI_CHIP: Record<CiState, { text: string; cls: string }> = {
-  pass: { text: 'CI ✓', cls: ' ok' },
-  fail: { text: 'CI ✗', cls: ' bad' },
-  pending: { text: 'CI …', cls: '' },
+const CI_CHIP: Record<CiState, { text: string; tone: ChipTone }> = {
+  pass: { text: 'CI ✓', tone: 'ok' },
+  fail: { text: 'CI ✗', tone: 'bad' },
+  pending: { text: 'CI …', tone: 'neutral' },
 }
 
 export default function ProjectHome({ name, root, ghConnected, active, onSpawn, onOpenPreview, onOpenTaskSession }: Props) {
@@ -138,7 +139,7 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
   const { project: p, artifacts, ci, issues, commits } = home
   const at = phaseIndex(p.phase)
   const action = nextActionFor(p.phase, artifacts?.nextStory ?? null)
-  const ciChip = ci ? CI_CHIP[ci] : { text: 'CI —', cls: '' }
+  const ciChip = ci ? CI_CHIP[ci] : { text: 'CI —', tone: 'neutral' as ChipTone }
 
   return (
     <div className="ph-wrap" data-phase={p.phase}>
@@ -146,9 +147,9 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
         <span className="nm">{p.name}</span>
         <span className="mono ph-path">{p.path}</span>
         <div className="chips">
-          <span className="chip mono"><ProjectMeta p={p} /></span>
-          <span className="chip">issues {p.openIssues ?? '—'}</span>
-          <span className={`chip${ciChip.cls}`}>{ciChip.text}</span>
+          <Chip className="mono"><ProjectMeta p={p} /></Chip>
+          <Chip>issues {p.openIssues ?? '—'}</Chip>
+          <Chip tone={ciChip.tone}>{ciChip.text}</Chip>
         </div>
       </div>
 
@@ -170,7 +171,7 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
           <div className="ph-ph cur ph-untracked">
             <span className="t">untracked</span>
             <div className="ph-art"><span>no specs/ directory yet</span></div>
-            <button className="scaffold" onClick={() => onSpawn(action.kind, p.path)}>
+            <button className="btn scaffold" onClick={() => onSpawn(action.kind, p.path)}>
               Scaffold specs/ →
             </button>
           </div>
@@ -181,8 +182,8 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
         <div className="ph-cta">
           <div className="k">Next action</div>
           <div className="v">{action.label}</div>
-          <button className="b" onClick={() => onSpawn(action.kind, p.path)}>{action.button}</button>
-          <button className="alt" onClick={() => onSpawn('bash', p.path)}>or: open terminal</button>
+          <button className="btn btn-primary b" onClick={() => onSpawn(action.kind, p.path)}>{action.button}</button>
+          <button className="btn btn-ghost alt" onClick={() => onSpawn('bash', p.path)}>or: open terminal</button>
         </div>
         <div className="ph-col">
           {/* curated = ready-for-* triage labels; otherwise honest fallback title */}
