@@ -107,11 +107,17 @@ export function listSessions(): SessionInfo[] {
   return [...sessions.values()].map(infoOf)
 }
 
-/** S-13: the tasks API needs to know when its task sessions finish. */
+/** S-13: the tasks API needs to know when its task sessions finish.
+ * Returns an unsubscribe so a caller with a shorter life than the process
+ * (test routers) can detach instead of leaking into the module array. */
 type ExitListener = (info: { id: string; exitCode: number | null }) => void
 const exitListeners: ExitListener[] = []
-export function onSessionExit(cb: ExitListener): void {
+export function onSessionExit(cb: ExitListener): () => void {
   exitListeners.push(cb)
+  return () => {
+    const i = exitListeners.indexOf(cb)
+    if (i !== -1) exitListeners.splice(i, 1)
+  }
 }
 
 /** Programmatic spawn — the POST route and the tasks API share it. */
@@ -165,7 +171,14 @@ export const sessionsRouter = Router()
 sessionsRouter.get('/sessions', (_req, res) => res.json(listSessions()))
 
 sessionsRouter.post('/sessions', (req, res) => {
-  const result = spawnSessionProc(req.body as SpawnRequest)
+  const spawnReq = req.body as SpawnRequest
+  // 'task' spawns carry an arbitrary command string; only the tasks API —
+  // which validates the command against the project's discovered tasks —
+  // may create them. The route enforces what commandFor's comment promises.
+  if (spawnReq?.kind === 'task') {
+    return res.status(400).json({ error: 'task sessions are created via the tasks API' })
+  }
+  const result = spawnSessionProc(spawnReq)
   if ('error' in result) return res.status(400).json({ error: result.error })
   res.status(201).json(result.session)
 })

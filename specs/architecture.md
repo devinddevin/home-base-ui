@@ -101,8 +101,9 @@ PTYs. Nothing round-trips through app-private state.
 - Stable: `GET /api/projects`, `GET /api/projects/:name` (incl. phase + artifacts),
   `POST /api/sessions` / `WS /pty?id=`, `POST /api/hooks/claude`, `GET/PUT
   /api/prefs` (whole-document; the layout lives under its `layout` key),
-  `GET/PUT /api/themes`, `GET /api/tasks/:project`. JSON shapes versioned in
-  `server/types.ts`.
+  `GET/PUT /api/themes`, `GET /api/tasks/:project`, `POST /api/tasks/:name/run`,
+  `GET /api/projects/:name/spec/:file` (jailed to the project's real `specs/`).
+  JSON shapes versioned in `server/types.ts`.
 - Internal: ring buffer format, layout pref schema, phase heuristics.
 - File contract: reads projects read-only; writes ONLY under
   `~/.config/home-base/cockpit/`.

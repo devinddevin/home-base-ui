@@ -46,6 +46,19 @@ describe('S-13: task discovery', () => {
     expect(tasks[2]).toMatchObject({ title: 'npm · hello', command: 'npm run hello', source: 'npm' })
   })
 
+  it('S-13: npm script names with shell metacharacters are quoted, not interpolated', async () => {
+    // the command runs through `bash -lc`; an unquoted name would execute
+    // `touch …` as a second command (judge finding)
+    const tricky = path.join(cfg.projectsDir, 'tricky')
+    mkdirSync(tricky, { recursive: true })
+    writeFileSync(path.join(tricky, 'package.json'), JSON.stringify({
+      scripts: { 'safe; touch /tmp/hbui-pwned': 'echo safe', plain: 'echo hi' },
+    }))
+    expect((await discoverTasks(tricky)).map(t => t.command)).toEqual([
+      "npm run 'safe; touch /tmp/hbui-pwned'", 'npm run plain',
+    ])
+  })
+
   it('S-13: a project without either file lists no tasks, not an error', async () => {
     expect(await discoverTasks(path.join(cfg.projectsDir, 'plain-dir'))).toEqual([])
   })

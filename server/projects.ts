@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { execFile } from 'node:child_process'
-import { lstat, readdir, readFile, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Config } from './config.js'
@@ -209,9 +209,14 @@ export function createProjectsRouter(cfg: Config = CONFIG): Router {
     }
     const file = path.join(dir.path, 'specs', req.params.file)
     try {
-      // lstat: a symlinked specs entry could disclose files outside specs/
-      if (!(await lstat(file)).isFile()) throw new Error('not a regular file')
-      const [content, info] = await Promise.all([readFile(file, 'utf8'), stat(file)])
+      // Realpath containment: `specs` itself or the entry could be a symlink
+      // reaching outside the project (a final-component lstat misses a linked
+      // specs dir — judge finding). The fully resolved target must live under
+      // the project's real specs/ directory.
+      const real = await realpath(file)
+      const specsReal = path.join(await realpath(dir.path), 'specs')
+      if (!real.startsWith(specsReal + path.sep)) throw new Error('escapes specs/')
+      const [content, info] = await Promise.all([readFile(real, 'utf8'), stat(real)])
       res.json({ content, mtime: info.mtimeMs })
     } catch {
       res.status(404).json({ error: 'no such spec file' })

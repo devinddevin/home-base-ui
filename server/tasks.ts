@@ -33,7 +33,11 @@ export async function discoverTasks(dir: string): Promise<TaskDef[]> {
       id: `guardrails:${name}`, title: `guardrails · ${name}`, command, source: 'guardrails',
     })),
     ...stringEntries(pkg?.scripts).map(([name]): TaskDef => ({
-      id: `npm:${name}`, title: `npm · ${name}`, command: `npm run ${name}`, source: 'npm',
+      // script names are data and run through `bash -lc`: a name with shell
+      // metacharacters must be quoted or it executes as extra commands
+      id: `npm:${name}`, title: `npm · ${name}`,
+      command: `npm run ${/^[\w.:-]+$/.test(name) ? name : `'${name.replaceAll("'", String.raw`'\''`)}'`}`,
+      source: 'npm',
     })),
   ]
 }
@@ -42,7 +46,10 @@ const resultKey = (dir: string, taskId: string) => `${dir}\0${taskId}`
 
 export function createTasksRouter(cfg: Config = CONFIG): Router {
   // per-router state: last result per `${dir}\0${taskId}`, pending runs by
-  // session id — factory-scoped so routers don't share or leak listeners
+  // session id — factory-scoped so routers don't share results. The exit
+  // listener registered here lives for the process (routers have no dispose
+  // hook); the per-router pending map keeps a stale test router's listener
+  // inert, and onSessionExit returns an unsubscribe if that ever changes.
   const results = new Map<string, TaskResult>()
   const pending = new Map<string, { key: string; startedAt: number }>()
   onSessionExit(({ id, exitCode }) => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type DragEvent } from 'react'
 import {
-  getGhStatus, getPrefs, getProjects, getSessions, putPrefs, spawnSession,
+  getGhStatus, getPrefs, getProjects, getSessions, putPrefs, scaffoldProject, spawnSession,
   type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor,
 } from './api.js'
 import { buildActions, contributeActions } from './actions.js'
@@ -241,13 +241,7 @@ export default function App() {
   // when it exits (see the scaffold-exit effect below).
   const newProject = async (name: string, stack: string) => {
     try {
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind: 'scaffold', name, stack }),
-      })
-      if (!res.ok) throw new Error((await res.json()).error ?? `scaffold: ${res.status}`)
-      const s = await res.json() as SessionInfo
+      const s = await scaffoldProject(name, stack)
       rememberSessions([s])
       dispatch({ type: 'open', tab: sessionTab(s) })
     } catch (e) {

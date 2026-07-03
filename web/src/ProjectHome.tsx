@@ -29,6 +29,7 @@ function TasksPanel({ name, root, onRun }: {
 }) {
   const [tasks, setTasks] = useState<TaskWithRun[] | null>(null)
   const [running, setRunning] = useState(false)
+  const [runError, setRunError] = useState<string | null>(null)
 
   useEffect(() => {
     let stop = false
@@ -44,8 +45,13 @@ function TasksPanel({ name, root, onRun }: {
   if (!tasks || tasks.length === 0) return null
   const run = async (taskId: string) => {
     setRunning(true)
+    setRunError(null)
     try {
       onRun(await runTask(name, root, taskId))
+    } catch (e) {
+      // a rejected run must say so — silently doing nothing looks like a
+      // broken button (spec-review finding)
+      setRunError(String(e))
     } finally {
       setRunning(false)
     }
@@ -53,13 +59,16 @@ function TasksPanel({ name, root, onRun }: {
   return (
     <div className="ph-col ph-tasks">
       <div className="k">Tasks</div>
+      {runError && <div className="ph-row err">{runError}</div>}
       {tasks.map(t => (
         <div key={t.id} className="ph-row" data-task-id={t.id}>
           <button className="run" disabled={running} onClick={() => void run(t.id)}>▶</button>
           <span className="id">{t.title}</span>
           {t.lastRun && (
             <span className={`exit ${t.lastRun.exitCode === 0 ? 'ok' : 'bad'}`}>
-              {t.lastRun.exitCode === 0 ? '✓' : `✗ ${t.lastRun.exitCode}`}
+              {t.lastRun.exitCode === 0 ? '✓'
+                : t.lastRun.exitCode === null ? '✗ killed' // signal, no exit code
+                : `✗ ${t.lastRun.exitCode}`}
               {' · '}{(t.lastRun.durationMs / 1000).toFixed(1)}s
             </span>
           )}

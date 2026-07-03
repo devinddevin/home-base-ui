@@ -104,6 +104,14 @@ describe('S-24: POST /api/sessions enforces the whitelist', () => {
     expect(res.status).toBe(400)
     expect(await (await fetch(`${base}/api/sessions`)).json()).toEqual([])
   })
+
+  it('S-24/S-13: task kind is rejected on the public route — tasks API only', async () => {
+    // an arbitrary command here would bypass the discovered-task validation
+    // in POST /api/tasks/:name/run (spec-review finding)
+    const res = await spawn({ kind: 'task', command: 'echo hi' })
+    expect(res.status).toBe(400)
+    expect(await (await fetch(`${base}/api/sessions`)).json()).toEqual([])
+  })
 })
 
 describe('spawn + attach round-trip over a real PTY', () => {
