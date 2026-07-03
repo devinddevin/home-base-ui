@@ -2,7 +2,8 @@ import type { ProjectHome, ProjectInfo, ProjectRoot, SessionInfo, SpawnKind } fr
 
 export type {
   ArtifactsInfo, ArtifactState, CiState, CommitRef, IssueRef,
-  Phase, ProjectHome, ProjectInfo, ProjectIssues, ProjectRoot, SessionInfo, SpawnKind, StoryRef,
+  Phase, ProjectHome, ProjectInfo, ProjectIssues, ProjectRoot,
+  SessionInfo, SessionStatus, SpawnKind, StoryRef,
 } from '../../server/types.js'
 export { PHASES } from '../../server/types.js'
 
