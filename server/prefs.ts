@@ -20,10 +20,13 @@ export async function readPrefs(cfg: Config = CONFIG): Promise<Record<string, un
   }
 }
 
+let writeSeq = 0
+
 export async function writePrefs(doc: Record<string, unknown>, cfg: Config = CONFIG): Promise<void> {
   await fs.promises.mkdir(cfg.configDir, { recursive: true })
-  // write-then-rename so a crash mid-write can't corrupt the stored prefs
-  const tmp = path.join(cfg.configDir, 'prefs.json.tmp')
+  // write-then-rename so a crash mid-write can't corrupt the stored prefs;
+  // the tmp name is unique per write so overlapping PUTs can't swap bodies
+  const tmp = path.join(cfg.configDir, `prefs.json.${process.pid}.${writeSeq++}.tmp`)
   await fs.promises.writeFile(tmp, JSON.stringify(doc, null, 2))
   await fs.promises.rename(tmp, prefsPath(cfg))
 }

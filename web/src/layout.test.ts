@@ -62,7 +62,15 @@ describe('S-7/S-11: reconcileLayout', () => {
 
 describe('S-11: sanitizeLayout — no stored prefs document may crash restore', () => {
   it('S-11: a layout missing right/active still restores (judge finding)', () => {
-    expect(sanitizeLayout({ tabs: [] })).toEqual({ tabs: [], right: [], active: null, projects: {} })
+    expect(sanitizeLayout({ tabs: [] })).toEqual({
+      tabs: [], right: [], active: null, activeLeft: null, activeRight: null, projects: {},
+    })
+  })
+
+  it('S-11: pane actives are clamped like the focus index', () => {
+    const s = sanitizeLayout({ tabs: [sess('/p/a')], right: [], active: 0, activeLeft: 9, activeRight: 0 })
+    expect(s?.activeLeft).toBeNull()
+    expect(s?.activeRight).toBe(0)
   })
 
   it('S-11: junk descriptors, duplicate/non-numeric right entries are dropped', () => {
@@ -115,6 +123,16 @@ describe('S-11: serializeLayout — descriptors, split, active, per-project snap
       '/p/beta': { tabs: [sess('/p/beta', 'claude')], right: [0] },
     })
     expect(l.active).toBeNull()
+  })
+
+  it('S-11: each pane\'s visible tab persists — focusing right must not lose the left view', () => {
+    // focused: right terminal; left pane was showing the project homepage
+    const l = serializeLayout(entries, ['t2'], 't2', 'proj:/p/alpha', 't2')
+    expect(l.active).toBe(2)
+    expect(l.activeLeft).toBe(1)
+    expect(l.activeRight).toBe(2)
+    // overview (not an open tab) serializes as null
+    expect(serializeLayout(entries, ['t2'], 't1', 'overview', null).activeLeft).toBeNull()
   })
 })
 

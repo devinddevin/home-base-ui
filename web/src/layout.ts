@@ -14,6 +14,8 @@ export interface RestoredLayout {
   tabs: RestoredTab[]
   right: number[]
   active: number | null
+  activeLeft: number | null
+  activeRight: number | null
 }
 
 const SPAWN_KINDS = ['bash', 'claude', 'task', 'scaffold']
@@ -57,11 +59,14 @@ export function sanitizeLayout(raw: unknown): StageLayout | null {
       projects[path] = { tabs: subTabs, right: cleanIndexes((sub as Record<string, unknown>).right, subTabs.length) }
     }
   }
+  const clampIdx = (v: unknown) =>
+    typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < tabs.length ? v : null
   return {
     tabs,
     right: cleanIndexes(o.right, tabs.length),
-    active: typeof o.active === 'number' && Number.isInteger(o.active)
-      && o.active >= 0 && o.active < tabs.length ? o.active : null,
+    active: clampIdx(o.active),
+    activeLeft: clampIdx(o.activeLeft),
+    activeRight: clampIdx(o.activeRight),
     projects,
   }
 }
@@ -75,11 +80,14 @@ export function reconcileLayout(layout: StageLayout, live: SessionInfo[]): Resto
     const [claimed] = unclaimed.splice(i, 1)
     return { kind: 'session', id: claimed!.id }
   })
+  const clampIdx = (v: number | null | undefined) =>
+    typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < tabs.length ? v : null
   return {
     tabs,
     right: cleanIndexes(layout.right, tabs.length),
-    active: layout.active !== null && Number.isInteger(layout.active)
-      && layout.active >= 0 && layout.active < tabs.length ? layout.active : null,
+    active: clampIdx(layout.active),
+    activeLeft: clampIdx(layout.activeLeft),
+    activeRight: clampIdx(layout.activeRight),
   }
 }
 
@@ -92,6 +100,8 @@ export function serializeLayout(
   entries: Array<{ id: string; descriptor: TabDescriptor | null }>,
   rightIds: string[],
   activeId: string,
+  activeLeftId?: string | null,
+  activeRightId?: string | null,
 ): StageLayout {
   const tabs: TabDescriptor[] = []
   const idxOf = new Map<string, number>()
@@ -108,7 +118,14 @@ export function serializeLayout(
     if (right.includes(i)) sub.right.push(sub.tabs.length)
     sub.tabs.push(d)
   })
-  return { tabs, right, active: idxOf.get(activeId) ?? null, projects }
+  return {
+    tabs,
+    right,
+    active: idxOf.get(activeId) ?? null,
+    activeLeft: activeLeftId != null ? idxOf.get(activeLeftId) ?? null : null,
+    activeRight: activeRightId != null ? idxOf.get(activeRightId) ?? null : null,
+    projects,
+  }
 }
 
 /** S-11: revisiting a project reopens its saved sub-arrangement. Saved

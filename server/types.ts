@@ -22,6 +22,9 @@ export interface StageLayout {
   tabs: TabDescriptor[]
   right: number[]
   active: number | null
+  /** each pane's visible tab — restore must not lose the non-focused pane */
+  activeLeft?: number | null
+  activeRight?: number | null
   projects?: Record<string, { tabs: TabDescriptor[]; right: number[] }>
 }
 

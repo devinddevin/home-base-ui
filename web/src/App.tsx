@@ -108,6 +108,8 @@ export default function App() {
       let nextTabs: Tab[] = []
       let right: string[] = []
       let active: string | null = null
+      let activeLeft: string | null = null
+      let activeRight: string | null = null
 
       const layout = sanitizeLayout(prefs.layout)
       if (layout) {
@@ -115,12 +117,15 @@ export default function App() {
         const r = reconcileLayout(layout, list)
         nextTabs = r.tabs.map(rt => toTab(rt, byId))
         right = r.right.map(i => nextTabs[i]!.id)
-        active = r.active !== null ? nextTabs[r.active]!.id : null
+        const idOf = (i: number | null) => (i !== null ? nextTabs[i]!.id : null)
+        active = idOf(r.active)
+        activeLeft = idOf(r.activeLeft)
+        activeRight = idOf(r.activeRight)
       }
       const known = new Set(nextTabs.map(t => t.id))
       nextTabs = [...nextTabs, ...live.filter(s => !known.has(s.id)).map(sessionTab)]
 
-      dispatch({ type: 'restore', tabs: nextTabs, rightIds: right, active })
+      dispatch({ type: 'restore', tabs: nextTabs, rightIds: right, active, activeLeft, activeRight })
       restored.current = true
     })
   }, [])
@@ -143,6 +148,8 @@ export default function App() {
         stage.tabs.map(tab => ({ id: tab.id, descriptor: descriptorOf(tab) })),
         stage.rightIds,
         stage.activeTab,
+        stage.activeLeft,
+        stage.activeRight,
       )
       // merge, don't replace: a project whose tabs were closed keeps its last
       // arrangement — that's what "restores on next visit" (S-11) means

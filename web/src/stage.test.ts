@@ -75,6 +75,18 @@ describe('S-11: stage reducer invariants', () => {
     expect(s1).toMatchObject({ activeRight: 's9', activeTab: 's9' })
   })
 
+  it('S-11: restore brings back BOTH panes\' visible tabs, not just the focus', () => {
+    const s1 = stageReducer(state(), {
+      type: 'restore',
+      tabs: [tab('a'), tab('b'), tab('c')],
+      rightIds: ['c'],
+      active: 'c',
+      activeLeft: 'b',
+      activeRight: 'c',
+    })
+    expect(s1).toMatchObject({ activeTab: 'c', activeRight: 'c', activeLeft: 'b' })
+  })
+
   it('S-11: openMany appends missing tabs with their pane membership', () => {
     const s1 = stageReducer(state(), {
       type: 'openMany',

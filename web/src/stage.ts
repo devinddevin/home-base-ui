@@ -25,7 +25,10 @@ export const initialStage: StageState = {
 }
 
 export type StageAction =
-  | { type: 'restore'; tabs: Tab[]; rightIds: string[]; active: string | null }
+  | {
+      type: 'restore'; tabs: Tab[]; rightIds: string[]; active: string | null
+      activeLeft?: string | null; activeRight?: string | null
+    }
   | { type: 'focus'; id: string }
   | { type: 'open'; tab: Tab }
   | { type: 'openMany'; tabs: Tab[]; rightIds: string[] }
@@ -43,14 +46,18 @@ export function stageReducer(s: StageState, a: StageAction): StageState {
   switch (a.type) {
     case 'restore': {
       const rightIds = a.rightIds.filter(id => a.tabs.some(t => t.id === id))
+      const has = (id: string | null | undefined) => id != null && a.tabs.some(t => t.id === id)
       const base: StageState = {
         tabs: a.tabs,
+        // each pane's own visible tab restores — not just the focused one
         rightIds,
-        activeLeft: OVERVIEW,
-        activeRight: rightIds.at(-1) ?? null,
+        activeLeft: has(a.activeLeft) && !rightIds.includes(a.activeLeft!) ? a.activeLeft! : OVERVIEW,
+        activeRight: has(a.activeRight) && rightIds.includes(a.activeRight!)
+          ? a.activeRight!
+          : rightIds.at(-1) ?? null,
         activeTab: OVERVIEW,
       }
-      return a.active !== null && a.tabs.some(t => t.id === a.active) ? focus(base, a.active) : base
+      return has(a.active) ? focus(base, a.active!) : base
     }
     case 'focus':
       return a.id === OVERVIEW ? { ...s, activeTab: OVERVIEW, activeLeft: OVERVIEW } : focus(s, a.id)
