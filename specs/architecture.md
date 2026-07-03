@@ -76,6 +76,15 @@ PTYs. Nothing round-trips through app-private state.
   the panel is titled "Open issues" so it doesn't promise curation it lacks.
   **Rejected:** always-newest-open (judge: omits the actually-ready issue), and
   a hard label filter (mostly-empty panels for unlabeled projects).
+- **One stage, per-project layouts as snapshots** (T-11). The Command Deck is a
+  single stage (sessions from many projects coexist beside one Overview), so
+  "the arrangement persists per project" (S-4's sibling S-11) is implemented as
+  both: the whole stage persists and restores on reload, AND each project's own
+  sub-arrangement (its tabs + split membership) is snapshotted under
+  `layout.projects[path]` and reopened when that project is next visited —
+  dead sessions as confirm-to-respawn placeholders, never auto-run (S-7).
+  **Rejected:** per-project workspaces that swap the whole stage on project
+  switch (fights the mixed-project session tree and the global needs-you flow).
 - **`GET /api/projects/:name` keys the homepage by name, not filesystem path**
   (T-8, per the Boundaries list). Name resolution: `home-base` → the home-base
   root, anything else → a non-hidden direct child of `~/projects`; separators
@@ -91,7 +100,9 @@ PTYs. Nothing round-trips through app-private state.
 ## Boundaries & interfaces
 - Stable: `GET /api/projects`, `GET /api/projects/:name` (incl. phase + artifacts),
   `POST /api/sessions` / `WS /pty?id=`, `POST /api/hooks/claude`, `GET/PUT
-  /api/themes`, `GET /api/tasks/:project`. JSON shapes versioned in `server/types.ts`.
+  /api/prefs` (whole-document; the layout lives under its `layout` key),
+  `GET/PUT /api/themes`, `GET /api/tasks/:project`. JSON shapes versioned in
+  `server/types.ts`.
 - Internal: ring buffer format, layout pref schema, phase heuristics.
 - File contract: reads projects read-only; writes ONLY under
   `~/.config/home-base/cockpit/`.
