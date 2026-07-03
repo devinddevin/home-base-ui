@@ -35,7 +35,9 @@ PTYs. Nothing round-trips through app-private state.
   Invariants: survives WS disconnect; only whitelisted kinds spawn; `waiting` set by
   hook POST or explicit user mark, cleared on next input.
 - **Theme** — named token set (colors, accent, terminal palette). Presets: midnight
-  (default), daylight, ember. Custom themes user-owned, stored in prefs.
+  (default), daylight, ember. Custom themes user-owned — the old cockpit's
+  `themes/*.json` files under configDir, served unchanged (S-15); only the
+  *choice* (namespaced theme id) is stored in prefs.
 - **Layout** — per-project tab/split arrangement, stored as a pref. Restoring a
   layout after server restart lists dead sessions with confirm-to-respawn — never
   auto-runs commands.
@@ -101,7 +103,9 @@ PTYs. Nothing round-trips through app-private state.
 - Stable: `GET /api/projects`, `GET /api/projects/:name` (incl. phase + artifacts),
   `POST /api/sessions` / `WS /pty?id=`, `POST /api/hooks/claude`, `GET/PUT
   /api/prefs` (whole-document; the layout lives under its `layout` key),
-  `GET/PUT /api/themes`, `GET /api/tasks/:project`, `POST /api/tasks/:name/run`,
+  `GET /api/themes` (list-only — the spec has no theme editor, so no write
+  endpoint; the old cockpit remains the only writer of custom theme files),
+  `GET /api/tasks/:project`, `POST /api/tasks/:name/run`,
   `GET /api/projects/:name/spec/:file` (jailed to the project's real `specs/`).
   JSON shapes versioned in `server/types.ts`.
 - Internal: ring buffer format, layout pref schema, phase heuristics.
