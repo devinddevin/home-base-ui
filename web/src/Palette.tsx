@@ -9,8 +9,9 @@ interface Props {
 
 const VISIBLE = 12
 
-/** S-10: Ctrl+K palette — fuzzy filter, arrows to move, Enter to run,
- * Escape to close. Entirely keyboard-drivable; mouse is a convenience. */
+/** S-10: Ctrl+K palette — fuzzy filter, arrows to move, Enter to run.
+ * Entirely keyboard-drivable; mouse is a convenience. Escape and backdrop
+ * click belong to the ModalHost it renders inside (S-64). */
 export default function Palette({ actions, onClose }: Props) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
@@ -37,28 +38,25 @@ export default function Palette({ actions, onClose }: Props) {
     if (e.key === 'ArrowDown') { e.preventDefault(); setSelected(Math.min(selIdx + 1, visible.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSelected(Math.max(selIdx - 1, 0)) }
     else if (e.key === 'Enter') { e.preventDefault(); runAndClose(visible[selIdx]) }
-    else if (e.key === 'Escape') { e.preventDefault(); onClose() }
   }
 
   return (
-    <div className="pal-overlay" onClick={onClose}>
-      <div className="pal" onClick={e => e.stopPropagation()}>
-        <input
-          ref={inputRef} className="pal-input" placeholder="Type to jump or act…"
-          value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onKey}
-        />
-        <div className="pal-list">
-          {visible.map((a, i) => (
-            <div
-              key={a.id} className={`pal-item${i === selIdx ? ' on' : ''}`}
-              onMouseEnter={() => setSelected(i)} onClick={() => runAndClose(a)}
-            >
-              <span>{a.title}</span>
-              {a.hint && <span className="hint">{a.hint}</span>}
-            </div>
-          ))}
-          {visible.length === 0 && <div className="pal-item hint">no matches</div>}
-        </div>
+    <div className="pal">
+      <input
+        ref={inputRef} className="pal-input" placeholder="Type to jump or act…"
+        value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onKey}
+      />
+      <div className="pal-list">
+        {visible.map((a, i) => (
+          <div
+            key={a.id} className={`pal-item${i === selIdx ? ' on' : ''}`}
+            onMouseEnter={() => setSelected(i)} onClick={() => runAndClose(a)}
+          >
+            <span>{a.title}</span>
+            {a.hint && <span className="hint">{a.hint}</span>}
+          </div>
+        ))}
+        {visible.length === 0 && <div className="pal-item hint">no matches</div>}
       </div>
     </div>
   )

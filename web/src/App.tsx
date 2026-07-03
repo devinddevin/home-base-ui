@@ -4,6 +4,7 @@ import {
   type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor, type TaskRef, type Theme,
 } from './api.js'
 import Appearance from './Appearance.js'
+import ModalHost, { type OverlayId } from './ModalHost.js'
 import { applyTheme, DEFAULT_THEME, PRESETS, resolveInitialTheme, themeIdOf } from './theme.js'
 import { buildActions, contributeActions } from './actions.js'
 import { basename, titleFor } from './format.js'
@@ -22,6 +23,11 @@ import TerminalView from './TerminalView.js'
 const PERSIST_DEBOUNCE_MS = 400
 const PERSIST_MAX_WAIT_MS = 1500
 
+/** Ctrl+K policy: toggle the palette; any other overlay is replaced, never
+ * stacked (S-63). Lives here — it's App's keyboard policy, not the host's. */
+export const togglePalette = (open: OverlayId | null): OverlayId | null =>
+  open === 'palette' ? null : 'palette'
+
 const sessionTab = (s: SessionInfo): Tab =>
   ({ kind: 'session', id: s.id, title: titleFor(s.kind, s.cwd) })
 const projectTab = (p: { name: string; root: ProjectInfo['root']; path: string }): Tab =>
@@ -39,7 +45,9 @@ export default function App() {
   const stageRef = useRef(stage)
   stageRef.current = stage
   const [dropHint, setDropHint] = useState(false)
-  const [paletteOpen, setPaletteOpen] = useState(false)
+  // S-63: ONE overlay slot — palette and appearance share it, so opening
+  // either necessarily replaces the other. ModalHost renders whichever is up.
+  const [overlay, setOverlay] = useState<OverlayId | null>(null)
   const restored = useRef(false) // gate persistence until the boot restore ran
   const placeholderSeq = useRef(0)
   // S-11 "per project": the latest per-project sub-arrangements, from the
@@ -82,7 +90,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         e.stopPropagation()
-        setPaletteOpen(open => !open)
+        setOverlay(togglePalette) // S-63: replaces any other open overlay
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -340,11 +348,10 @@ export default function App() {
     pickThemeLocal(t, id)
     await persistPrefs({})
   }
-  const [showAppearance, setShowAppearance] = useState(false)
   // S-10: the "switch theme" palette actions T-9 owed to this story — one
   // per known theme, plus the panel itself.
   useEffect(() => contributeActions(() => [
-    { id: 'appearance', title: 'Appearance — theme panel', run: () => setShowAppearance(true) },
+    { id: 'appearance', title: 'Appearance — theme panel', run: () => setOverlay('appearance') },
     ...PRESETS.map(t => ({
       id: `theme:${t.name}`,
       title: `Theme: ${t.name}`,
@@ -441,7 +448,7 @@ export default function App() {
         <div className="act">
           <button className={stage.activeTab === OVERVIEW ? 'on' : ''} title="Overview" onClick={() => focusTab(OVERVIEW)}>⌂</button>
           <button title="New terminal (~)" onClick={() => spawn('bash')}>🖥</button>
-          <button title="Appearance" onClick={() => setShowAppearance(true)}>◐</button>
+          <button title="Appearance" onClick={() => setOverlay('appearance')}>◐</button>
           <button className="spacer" title="Help — not built yet" disabled>?</button>
         </div>
 
@@ -511,27 +518,34 @@ export default function App() {
           </div>
         </main>
 
-        {showAppearance && (
-          <Appearance
-            custom={customThemes}
-            onThemes={setCustomThemes}
-            activeId={themeId}
-            onPick={(t, id) => void pickTheme(t, id)}
-            onClose={() => setShowAppearance(false)}
-          />
-        )}
-        {paletteOpen && (
-          <Palette
-            actions={buildActions({
-              projects: projects ?? [],
-              sessions,
-              onSpawn: spawn,
-              onOpenProject: openProject,
-              onOpenSession: openSession,
-            })}
-            onClose={() => setPaletteOpen(false)}
-          />
-        )}
+        {/* T-16 (S-63/S-64): both overlays share the one <dialog> host —
+            Escape, backdrop click, and focus restore live there */}
+        <ModalHost
+          open={overlay}
+          onClose={() => setOverlay(null)}
+          label={overlay === 'appearance' ? 'Appearance' : 'Command palette'}
+        >
+          {overlay === 'appearance' && (
+            <Appearance
+              custom={customThemes}
+              onThemes={setCustomThemes}
+              activeId={themeId}
+              onPick={(t, id) => void pickTheme(t, id)}
+            />
+          )}
+          {overlay === 'palette' && (
+            <Palette
+              actions={buildActions({
+                projects: projects ?? [],
+                sessions,
+                onSpawn: spawn,
+                onOpenProject: openProject,
+                onOpenSession: openSession,
+              })}
+              onClose={() => setOverlay(null)}
+            />
+          )}
+        </ModalHost>
       </div>
     </div>
   )

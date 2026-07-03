@@ -1,7 +1,9 @@
-// S-60/S-62: the design-system audit. shell.css must draw every font size,
-// radius, and spacing value from the declared scales, and `outline` is
-// reserved for the single shared :focus-visible treatment. This test IS the
-// enforcement — the scales only stay real if literals outside them fail CI.
+// S-60/S-62/S-65: the design-system audit. shell.css must draw every font
+// size, radius, and spacing value from the declared scales, every
+// transition/animation from the motion tokens (disabled under
+// prefers-reduced-motion), and `outline` is reserved for the single shared
+// :focus-visible treatment. This test IS the enforcement — the scales only
+// stay real if literals outside them fail CI.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -45,7 +47,7 @@ describe('S-60: token scales', () => {
     expect(decls('border-(?:top|bottom)-(?:left|right)-radius'), 'corner radius longhands').toEqual([])
     for (const prop of ['padding', 'margin', 'gap']) {
       for (const d of decls(`(?:${prop}|${prop}-[a-z-]+)`)) {
-        expect(d.value, `${d.selector} { ${d.value} } — rem/em off the px grid`).not.toMatch(/\d(?:rem|em)\b/)
+        expect(d.value, `${d.selector} { ${d.value} } — non-px unit in spacing`).not.toMatch(/\d(?:rem|em|vh|vw|vmin|vmax|%)/)
       }
     }
   })
@@ -67,6 +69,65 @@ describe('S-60: token scales', () => {
         }
       }
     }
+  })
+})
+
+describe('S-65: motion tokens + reduced motion', () => {
+  it('S-65: --dur-1/--dur-2/--ease-out are declared once, on :root — and nowhere else', () => {
+    const root = blocks.find(b => b.selector === ':root')
+    expect(root).toBeDefined()
+    for (const [tok, val] of [
+      ['--dur-1', '100ms'],
+      ['--dur-2', '160ms'],
+      ['--ease-out', 'cubic-bezier(0.2, 0, 0, 1)'],
+    ] as const) {
+      expect(root!.body.match(new RegExp(`${tok}\\s*:`, 'g')) ?? [], `${tok} declared exactly once`).toHaveLength(1)
+      expect(root!.body, tok).toContain(`${tok}: ${val}`)
+    }
+    for (const b of blocks) {
+      if (b.selector === ':root') continue
+      expect(b.body, `${b.selector} redeclares a motion token`).not.toMatch(/--(?:dur-\d|ease-[a-z-]+)\s*:/)
+    }
+  })
+
+  it('S-65: every transition reads the tokens — no raw durations/easings, never `all`', () => {
+    const ds = decls('transition')
+    expect(ds.length, 'hover/selection surfaces transition').toBeGreaterThan(0)
+    for (const d of ds) {
+      const ctx = `${d.selector} { transition: ${d.value} }`
+      expect(d.value, `${ctx} — transition: all`).not.toMatch(/(?:^|[\s,])all\b/)
+      expect(d.value, `${ctx} — raw duration literal`).not.toMatch(/(?:^|[\s,(])\.?\d+(?:\.\d+)?m?s\b/)
+      // token usage (--ease-out) is fine; a bare easing keyword/function is not
+      expect(d.value, `${ctx} — raw easing literal`).not.toMatch(/cubic-bezier\(|(?<!-)\b(?:ease|linear|steps)\b/)
+      for (const seg of d.value.split(',').map(s => s.trim())) {
+        expect(seg, ctx).toMatch(/^[a-z-]+ var\(--dur-[12]\) var\(--ease-out\)$/)
+      }
+    }
+  })
+
+  it('S-65: every animation reads the tokens; longhands live only in the reduced-motion kill switch', () => {
+    const ds = decls('animation')
+    expect(ds.length, 'overlay entrance animates').toBeGreaterThan(0)
+    for (const d of ds) {
+      for (const seg of d.value.split(',').map(s => s.trim())) {
+        expect(seg, `${d.selector} { animation: ${d.value} }`).toMatch(/^[a-z][a-z0-9-]* var\(--dur-[12]\) var\(--ease-out\)$/)
+      }
+    }
+    // longhands may exist ONLY inside the reduce media block — excise it and
+    // demand the remainder is clean (a top-level `*` rule with the same
+    // selector must NOT satisfy this — review finding on the flat parser)
+    const RM_BLOCK = /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\}\s*\}/
+    const outside = stripped.replace(RM_BLOCK, '')
+    expect(outside, 'motion longhand outside the reduced-motion kill switch')
+      .not.toMatch(/(?:transition|animation)-(?:duration|delay|timing-function)\s*:/)
+  })
+
+  it('S-65: a prefers-reduced-motion reduce block zeroes every duration', () => {
+    const rm = stripped.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\}\s*\}/)?.[1]
+    expect(rm, 'reduced-motion media query').toBeDefined()
+    expect(rm!).toContain('*, *::before, *::after')
+    expect(rm!).toMatch(/transition-duration:\s*0\.01ms !important/)
+    expect(rm!).toMatch(/animation-duration:\s*0\.01ms !important/)
   })
 })
 
