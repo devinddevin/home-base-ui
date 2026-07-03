@@ -16,6 +16,9 @@ export const PATHS = {
   play: 'M7 4.8v14.4a.5.5 0 0 0 .76.43l11.8-7.2a.5.5 0 0 0 0-.86L7.76 4.37A.5.5 0 0 0 7 4.8z',
   check: 'm5 12.5 4.5 4.5L19 7.5',
   help: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM9.3 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.7 2.2-2.7 3.5M12 17h.01',
+  'chevron-up': 'm6 14.5 6-6 6 6',
+  'chevron-down': 'm6 9.5 6 6 6-6',
+  'arrow-down': 'M12 4.5v15m0 0 6-6m-6 6-6-6',
   // split / circle-dot / chevron-left arrive with the stories that consume
   // them (T-18/T-19) — no dead icons, same rule as no dead tokens
 } as const

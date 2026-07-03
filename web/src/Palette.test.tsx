@@ -80,3 +80,14 @@ describe('S-10: palette filtering and keyboard-only execution', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 })
+
+describe('S-81: rows advertise their key binding', () => {
+  it('S-81: an action with a binding renders it as a kbd; others render none', () => {
+    renderPalette([
+      { id: 'nav', title: 'Go to Overview', binding: 'Alt+0', run: () => {} },
+      action('plain', 'New terminal (~)'),
+    ])
+    expect(screen.getByText('Alt+0').tagName.toLowerCase()).toBe('kbd')
+    expect(document.querySelectorAll('kbd.bind')).toHaveLength(1)
+  })
+})

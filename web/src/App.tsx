@@ -12,6 +12,7 @@ import SessionMenu from './SessionMenu.js'
 import { applyTheme, DEFAULT_THEME, PRESETS, resolveInitialTheme, themeIdOf } from './theme.js'
 import { buildActions, contributeActions } from './actions.js'
 import { labelFor, productName, titleFor } from './format.js'
+import { altIntent, cycleTab } from './keys.js'
 import { reconcileLayout, restoreProjectTabs, sanitizeLayout, serializeLayout, type RestoredTab } from './layout.js'
 import { browserNotifyDeps, createNotifier } from './notify.js'
 import Overview from './Overview.js'
@@ -56,6 +57,13 @@ export default function App() {
   // S-63: ONE overlay slot — palette and appearance share it, so opening
   // either necessarily replaces the other. ModalHost renders whichever is up.
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
+  // S-80: the split divider's ratio — left pane's share, persisted in the
+  // saved layout. S-78: copy-on-select, a persisted Appearance toggle.
+  // (Declared here: the persist effect below reads them.)
+  const [splitRatio, setSplitRatio] = useState(0.5)
+  const splitRatioRef = useRef(0.5)
+  splitRatioRef.current = splitRatio
+  const [copyOnSelect, setCopyOnSelect] = useState(false)
   const restored = useRef(false) // gate persistence until the boot restore ran
   const placeholderSeq = useRef(0)
   // S-11 "per project": the latest per-project sub-arrangements, from the
@@ -94,6 +102,8 @@ export default function App() {
 
   // S-10: Ctrl+K anywhere — capture phase so a focused terminal can't eat it.
   // S-75: Alt+J cycles focus through the sessions that are waiting for you.
+  // S-81: the Alt tab model (1…9 / ←→ / W / 0) — same capture phase, so it
+  // works while a terminal holds focus.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -101,10 +111,17 @@ export default function App() {
         e.stopPropagation()
         setOverlay(togglePalette) // S-63: replaces any other open overlay
       }
-      if (e.altKey && e.key.toLowerCase() === 'j') {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'j') {
         e.preventDefault()
         e.stopPropagation()
         jumpToWaitingRef.current()
+      }
+      const st = stageRef.current
+      const intent = altIntent(e, [OVERVIEW, ...st.tabs.map(t => t.id)], st.activeTab)
+      if (intent) {
+        e.preventDefault()
+        e.stopPropagation()
+        dispatch(intent.type === 'focus' ? { type: 'focus', id: intent.id } : { type: 'close', id: intent.id })
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -169,8 +186,10 @@ export default function App() {
       let activeLeft: string | null = null
       let activeRight: string | null = null
 
+      if (prefs.copyOnSelect === true) setCopyOnSelect(true) // S-78
       const layout = sanitizeLayout(prefs.layout)
       if (layout) {
+        if (layout.splitRatio !== undefined) setSplitRatio(layout.splitRatio) // S-80
         savedProjects.current = layout.projects ?? {}
         const r = reconcileLayout(layout, list)
         nextTabs = r.tabs.map(rt => toTab(rt, byId))
@@ -214,10 +233,11 @@ export default function App() {
       // arrangement — that's what "restores on next visit" (S-11) means
       layout.projects = { ...savedProjects.current, ...layout.projects }
       savedProjects.current = layout.projects
+      layout.splitRatio = splitRatioRef.current // S-80
       await persistPrefs({ layout })
     }, overdue ? 0 : PERSIST_DEBOUNCE_MS)
     return () => clearTimeout(t)
-  }, [stage, sessions]) // sessions: meta for session-tab descriptors
+  }, [stage, sessions, splitRatio]) // sessions: meta for session-tab descriptors
 
   // S-11: closing/reloading inside the debounce window must not lose the
   // arrangement — pagehide sends a final keepalive PUT (merged over the last
@@ -231,6 +251,7 @@ export default function App() {
         st.rightIds, st.activeTab, st.activeLeft, st.activeRight,
       )
       layout.projects = { ...savedProjects.current, ...layout.projects }
+      layout.splitRatio = splitRatioRef.current // S-80
       void fetch('/api/prefs', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
@@ -381,6 +402,26 @@ export default function App() {
     if (overlay === 'session-menu' && menu && !sessions.some(s => s.id === menu.id)) setOverlay(null)
   }, [overlay, menu, sessions])
 
+  // S-80 drag + S-78 toggle handlers (state lives up top with the overlay)
+  const onDividerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const body = e.currentTarget.parentElement!
+    const rect = body.getBoundingClientRect()
+    const move = (ev: PointerEvent) => {
+      setSplitRatio(Math.min(0.8, Math.max(0.2, (ev.clientX - rect.left) / rect.width)))
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const toggleCopyOnSelect = (on: boolean) => {
+    setCopyOnSelect(on)
+    void persistPrefs({ copyOnSelect: on })
+  }
+
   // S-74: activity = output newer than the last time the session was on
   // screen. Visible sessions are continuously "seen"; the indicator can only
   // accrue while a session is hidden and clears the moment it shows.
@@ -393,6 +434,22 @@ export default function App() {
     const s = sessions.find(x => x.id === id)
     return s ? hasActivity(s, seenAt.current.get(id), visibleIds.includes(id)) : false
   }
+
+  // S-81: the Alt bindings surface in the palette with their keys shown —
+  // the rows run the same intents the window listener dispatches.
+  useEffect(() => contributeActions(() => {
+    const st = stageRef.current
+    const order = [OVERVIEW, ...st.tabs.map(t => t.id)]
+    return [
+      { id: 'nav:overview', title: 'Go to Overview', binding: 'Alt+0', run: () => dispatch({ type: 'focus', id: OVERVIEW }) },
+      { id: 'nav:next', title: 'Next tab', binding: 'Alt+→', run: () => dispatch({ type: 'focus', id: cycleTab(order, st.activeTab, 1) }) },
+      { id: 'nav:prev', title: 'Previous tab', binding: 'Alt+←', run: () => dispatch({ type: 'focus', id: cycleTab(order, st.activeTab, -1) }) },
+      ...(st.activeTab !== OVERVIEW
+        ? [{ id: 'nav:close', title: 'Close tab', binding: 'Alt+W', run: () => closeTab(stageRef.current.activeTab) }]
+        : []),
+      { id: 'nav:waiting', title: 'Jump to waiting session', binding: 'Alt+J', run: () => jumpToWaitingRef.current() },
+    ]
+  }), [])
 
   // S-10/S-11: split actions live in the palette via the action registry.
   // Registered once; the target resolves through stageRef at BUILD and RUN
@@ -549,7 +606,7 @@ export default function App() {
   const rightTabs = stage.tabs.filter(t => stage.rightIds.includes(t.id))
 
   const paneView = (t: Tab, shownId: string | null) => {
-    if (t.kind === 'session') return <TerminalView key={t.id} sessionId={t.id} active={t.id === shownId} />
+    if (t.kind === 'session') return <TerminalView key={t.id} sessionId={t.id} active={t.id === shownId} copyOnSelect={copyOnSelect} />
     if (t.kind === 'project') {
       return (
         <div key={t.id} className="ph-host" hidden={t.id !== shownId}>
@@ -692,7 +749,8 @@ export default function App() {
 
           <div className="stage-body" onDragOver={onStageDragOver}
             onDragLeave={() => setDropHint(false)} onDrop={onStageDrop}>
-            <div className="pane">
+            {/* S-80: proportional flex — the divider drags the ratio */}
+            <div className="pane" style={rightTabs.length > 0 ? { flex: `${splitRatio} 1 0px` } : undefined}>
               {stage.activeLeft === OVERVIEW && (
                 <Overview
                   projects={projects}
@@ -710,9 +768,13 @@ export default function App() {
               {leftTabs.map(t => paneView(t, stage.activeLeft))}
             </div>
             {rightTabs.length > 0 && (
-              <div className="pane">
-                {rightTabs.map(t => paneView(t, stage.activeRight))}
-              </div>
+              <>
+                <div className="split-divider" role="separator" aria-orientation="vertical"
+                  aria-label="Resize split" onPointerDown={onDividerDown} />
+                <div className="pane" style={{ flex: `${1 - splitRatio} 1 0px` }}>
+                  {rightTabs.map(t => paneView(t, stage.activeRight))}
+                </div>
+              </>
             )}
             {dropHint && <div className="drop-edge" />}
           </div>
@@ -746,6 +808,8 @@ export default function App() {
               onThemes={setCustomThemes}
               activeId={themeId}
               onPick={(t, id) => void pickTheme(t, id)}
+              copyOnSelect={copyOnSelect}
+              onCopyOnSelect={toggleCopyOnSelect}
             />
           )}
           {overlay === 'palette' && (

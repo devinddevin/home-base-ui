@@ -81,6 +81,10 @@ export function sanitizeLayout(raw: unknown): StageLayout | null {
     active: clampIdx(o.active),
     activeLeft: clampIdx(o.activeLeft),
     activeRight: clampIdx(o.activeRight),
+    // S-80: the divider ratio survives the round-trip, clamped to sane bounds
+    splitRatio: typeof o.splitRatio === 'number' && Number.isFinite(o.splitRatio)
+      ? Math.min(0.8, Math.max(0.2, o.splitRatio))
+      : undefined,
     projects,
   }
 }

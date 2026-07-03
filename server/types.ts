@@ -36,6 +36,8 @@ export interface StageLayout {
   /** each pane's visible tab — restore must not lose the non-focused pane */
   activeLeft?: number | null
   activeRight?: number | null
+  /** S-80: left pane's share of the split, 0.2..0.8 (absent = 0.5) */
+  splitRatio?: number
   projects?: Record<string, { tabs: TabDescriptor[]; right: number[] }>
 }
 

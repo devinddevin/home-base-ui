@@ -1,16 +1,43 @@
 import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { SearchAddon } from '@xterm/addon-search'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
-import { currentTheme, onThemeChange, xtermTheme } from './theme.js'
+import { Icon } from './icons.js'
+import TermSearch, { type SearchResults } from './TermSearch.js'
+import { newLinesBelow } from './termScroll.js'
+import { shouldSyncResize } from './termFit.js'
+import { alpha, currentTheme, onThemeChange, xtermTheme } from './theme.js'
 
 const BACKOFF_START_MS = 500
 const BACKOFF_MAX_MS = 8000
 const WRITE_CHUNK = 64 * 1024
 
-export default function TerminalView({ sessionId, active }: { sessionId: string; active: boolean }) {
+interface Props {
+  sessionId: string
+  active: boolean
+  /** S-78: persisted Appearance toggle — selection lands on the clipboard. */
+  copyOnSelect: boolean
+}
+
+export default function TerminalView({ sessionId, active, copyOnSelect }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [detached, setDetached] = useState(false)
+  // S-77 find bar; S-79 jump pill
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [results, setResults] = useState<SearchResults | null>(null)
+  const [pill, setPill] = useState(0)
+  const termRef = useRef<Terminal | null>(null)
+  const searchRef = useRef<SearchAddon | null>(null)
+  // `active`/`copyOnSelect` change without tearing the terminal down — the
+  // long-lived effect below reads them through refs
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const copyRef = useRef(copyOnSelect)
+  copyRef.current = copyOnSelect
+  const searchOpenRef = useRef(false)
 
   useEffect(() => {
     const host = hostRef.current!
@@ -21,15 +48,75 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
       fontFamily: currentTheme().ui.fontMono,
       fontSize: 14,
       theme: xtermTheme(currentTheme()),
+      // S-78 note rides here too: WCAG floor for themes with dim ANSI colors
+      minimumContrastRatio: 4.5,
     })
+    termRef.current = term
     const offTheme = onThemeChange(t => {
       term.options.theme = xtermTheme(t)
       term.options.fontFamily = t.ui.fontMono
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
+    // S-77: find-in-terminal
+    const search = new SearchAddon()
+    term.loadAddon(search)
+    searchRef.current = search
+    const offResults = search.onDidChangeResults(r =>
+      setResults(r ? { index: r.resultIndex, count: r.resultCount } : null))
+    // S-78: URLs activate on Ctrl+click only — a plain click is a selection
+    term.loadAddon(new WebLinksAddon((e, uri) => {
+      if (e.ctrlKey || e.metaKey) window.open(uri, '_blank', 'noopener,noreferrer')
+    }))
     term.open(host)
-    fit.fit()
+    // WebGL renderer with graceful fallback: context loss (GPU reset, tab
+    // backgrounding) disposes the addon and xterm falls back to canvas/DOM
+    try {
+      const webgl = new WebglAddon()
+      webgl.onContextLoss(() => webgl.dispose())
+      term.loadAddon(webgl)
+    } catch { /* no WebGL here — the default renderer carries on */ }
+    if (activeRef.current) fit.fit() // S-82: never measure a hidden pane
+
+    // S-78: Ctrl+Shift+C/V clipboard, S-77: Ctrl+Shift+F opens find — these
+    // must win over the shell, so they're claimed at the xterm key hook
+    term.attachCustomKeyEventHandler(e => {
+      if (e.type !== 'keydown' || !e.ctrlKey || !e.shiftKey) return true
+      if (e.code === 'KeyF') {
+        setSearchOpen(true)
+        searchOpenRef.current = true
+        return false
+      }
+      if (e.code === 'KeyC') {
+        const sel = term.getSelection()
+        if (sel) void navigator.clipboard?.writeText(sel).catch(() => {})
+        return false
+      }
+      if (e.code === 'KeyV') {
+        void navigator.clipboard?.readText()
+          .then(t => { if (t) term.paste(t) })
+          .catch(() => { /* permission denied — the shell shortcut still works */ })
+        return false
+      }
+      return true
+    })
+    // S-78: copy-on-select (the ref tracks the persisted toggle live)
+    const onSelect = term.onSelectionChange(() => {
+      if (copyRef.current && term.hasSelection())
+        void navigator.clipboard?.writeText(term.getSelection()).catch(() => {})
+    })
+
+    // S-79: count lines that arrive while scrolled up; the anchor re-pins to
+    // the scrollback base whenever the viewport touches bottom
+    let anchorBaseY = 0
+    const updatePill = () => {
+      const b = term.buffer.active
+      const atBottom = b.viewportY >= b.baseY
+      if (atBottom) anchorBaseY = b.baseY
+      setPill(newLinesBelow(atBottom, b.baseY, anchorBaseY))
+    }
+    const onScroll = term.onScroll(updatePill)
+    const onParsed = term.onWriteParsed(updatePill)
 
     // S-6/S-22 client half: track how many pty bytes we've processed, and on
     // every (re)connect ask the server to replay from exactly there.
@@ -39,6 +126,13 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     let done = false // unmounted, session exited, or server says unknown
 
+    const syncSize = () => {
+      // S-82: a hidden pane never sends a resize to its pty
+      if (!shouldSyncResize(activeRef.current, term.cols, term.rows)) return
+      if (ws?.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
+    }
+
     const connect = () => {
       if (done) return
       const since = offset
@@ -47,7 +141,7 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
       ws.onopen = () => {
         setDetached(false)
         backoff = BACKOFF_START_MS
-        ws!.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
+        syncSize()
       }
       ws.onmessage = ev => {
         if (typeof ev.data === 'string') {
@@ -95,24 +189,75 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'input', data: d }))
     })
     const ro = new ResizeObserver(() => {
+      if (!activeRef.current) return // S-82: don't fit what isn't laid out
       fit.fit()
-      if (ws?.readyState === WebSocket.OPEN)
-        ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
+      syncSize()
     })
     ro.observe(host)
+    // the App-side show/hide flip re-fits through this custom event so the
+    // long-lived effect doesn't need `active` in its deps
+    const onShow = () => {
+      fit.fit()
+      syncSize()
+    }
+    host.addEventListener('term-shown', onShow)
 
     return () => {
       done = true
       if (retryTimer) clearTimeout(retryTimer)
       ro.disconnect()
+      host.removeEventListener('term-shown', onShow)
       offTheme()
+      offResults.dispose()
+      onSelect.dispose()
+      onScroll.dispose()
+      onParsed.dispose()
       onData.dispose()
       ws?.close()
       term.dispose()
+      termRef.current = null
+      searchRef.current = null
     }
   }, [sessionId])
 
-  useEffect(() => { if (active) hostRef.current?.querySelector('textarea')?.focus() }, [active])
+  // S-82: on re-show, refit to the pane's real dimensions (and take focus)
+  useEffect(() => {
+    if (!active) return
+    hostRef.current?.dispatchEvent(new Event('term-shown'))
+    if (!searchOpenRef.current) hostRef.current?.querySelector('textarea')?.focus()
+  }, [active])
+
+  // S-77 wiring: the bar drives the search addon; decorations give the
+  // result counts and Escape hands focus back to the terminal
+  const searchDecorations = () => ({
+    matchOverviewRuler: alpha(currentTheme().ui.accent, 0.6),
+    activeMatchColorOverviewRuler: currentTheme().ui.accent,
+    matchBackground: alpha(currentTheme().ui.accent, 0.25),
+    activeMatchBackground: alpha(currentTheme().ui.accent, 0.5),
+  })
+  const lastQuery = useRef('')
+  const runQuery = (q: string) => {
+    lastQuery.current = q
+    if (q.length === 0) {
+      searchRef.current?.clearDecorations()
+      setResults(null)
+      return
+    }
+    searchRef.current?.findNext(q, { incremental: true, decorations: searchDecorations() })
+  }
+  const runNav = (dir: 'next' | 'prev') => {
+    const q = lastQuery.current
+    if (!q) return
+    if (dir === 'next') searchRef.current?.findNext(q, { decorations: searchDecorations() })
+    else searchRef.current?.findPrevious(q, { decorations: searchDecorations() })
+  }
+  const closeSearch = () => {
+    setSearchOpen(false)
+    searchOpenRef.current = false
+    setResults(null)
+    searchRef.current?.clearDecorations()
+    hostRef.current?.querySelector('textarea')?.focus() // S-77: refocus
+  }
 
   // T-17 chrome polish: breathing room around the grid (the xterm viewport
   // supplies its own right-side scrollbar gutter, hence the slim 4px);
@@ -133,6 +278,16 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
         }}>
           reconnecting…
         </div>
+      )}
+      {searchOpen && (
+        <TermSearch onQuery={runQuery} onNav={runNav} onClose={closeSearch} results={results} />
+      )}
+      {pill > 0 && (
+        // S-79: click snaps to the bottom (typing does too — xterm's
+        // scrollOnUserInput default)
+        <button className="term-pill" onClick={() => { termRef.current?.scrollToBottom(); termRef.current?.focus() }}>
+          <Icon name="arrow-down" size={12} /> {pill} new line{pill === 1 ? '' : 's'}
+        </button>
       )}
       <div ref={hostRef} style={{ position: 'absolute', inset: TERM_INSET }} />
     </div>

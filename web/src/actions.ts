@@ -6,6 +6,8 @@ export interface PaletteAction {
   id: string
   title: string
   hint?: string
+  /** S-81: the keyboard binding, shown on the row when the action has one. */
+  binding?: string
   run: () => void
 }
 
