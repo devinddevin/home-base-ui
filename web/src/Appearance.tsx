@@ -8,12 +8,11 @@ import { getThemes, type Theme } from './api.js'
 import { PRESETS, themeIdOf } from './theme.js'
 import { Chip } from './ui.js'
 
-export default function Appearance({ custom, onThemes, activeId, onPick, onClose }: {
+export default function Appearance({ custom, onThemes, activeId, onPick }: {
   custom: Theme[]
   onThemes: (list: Theme[]) => void
   activeId: string
   onPick: (t: Theme, id: string) => void
-  onClose: () => void
 }) {
   useEffect(() => { getThemes().then(r => onThemes(r.custom)).catch(() => {}) }, [])
 
@@ -35,15 +34,15 @@ export default function Appearance({ custom, onThemes, activeId, onPick, onClose
     )
   }
 
+  // Escape/backdrop close and focus restore belong to the ModalHost this
+  // panel renders inside (T-16, S-63/S-64) — no overlay chrome here.
   return (
-    <div className="pal-overlay" onClick={onClose}>
-      <div className="pal ap" onClick={e => e.stopPropagation()}>
-        <div className="ap-h">Appearance</div>
-        <div className="ap-list">
-          {PRESETS.map(p => row(p, false))}
-          {custom.map(c => row(c, true))}
-          {custom.length === 0 && <div className="ap-note">no custom themes found</div>}
-        </div>
+    <div className="pal ap">
+      <div className="ap-h">Appearance</div>
+      <div className="ap-list">
+        {PRESETS.map(p => row(p, false))}
+        {custom.map(c => row(c, true))}
+        {custom.length === 0 && <div className="ap-note">no custom themes found</div>}
       </div>
     </div>
   )

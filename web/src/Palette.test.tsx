@@ -69,14 +69,14 @@ describe('S-10: palette filtering and keyboard-only execution', () => {
     expect(ran).toEqual(['b'])
   })
 
-  it('S-10: Escape closes without running anything; Enter on empty list is a no-op', () => {
+  it('S-10: Enter on an empty list is a no-op — nothing runs, nothing closes', () => {
+    // Escape-to-close moved to the overlay host's dialog cancel (S-64,
+    // ModalHost.test.tsx); the palette itself only owns arrows + Enter.
     const run = vi.fn()
     const { input, onClose } = renderPalette([action('a', 'alpha', run)])
     fireEvent.change(input, { target: { value: 'zzz' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(run).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
-    fireEvent.keyDown(input, { key: 'Escape' })
-    expect(onClose).toHaveBeenCalledOnce()
   })
 })

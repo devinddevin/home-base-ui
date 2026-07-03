@@ -191,7 +191,7 @@
     calc from `--radius`, 4px spacing grid, surface-0…3 derived in theme.ts,
     one chip component (`data-tone`), three button classes, single
     `:focus-visible`. Sidebar rows lose boxes (transparent + accent bar).
-- [ ] **T-16 — Motion + overlay discipline** (S/M)
+- [x] **T-16 — Motion + overlay discipline** (S/M)
   - Covers: S-63, S-64, S-65
   - Verified by: jsdom tests for single-overlay invariant + focus restore;
     e2e: Escape closes appearance panel (regression for the found bug), typing

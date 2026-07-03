@@ -91,12 +91,12 @@
 
 ### Motion & overlays (T-16)
 - **S-63** — At most one overlay (palette, appearance, help, context menu) is
-  open at a time; opening another closes the first. (planned: T-16)
+  open at a time; opening another closes the first.
 - **S-64** — Escape and backdrop click close the open overlay, and keyboard
   focus returns to the element focused before it opened — a terminal keeps
-  receiving keystrokes. (planned: T-16)
+  receiving keystrokes.
 - **S-65** — All motion uses the shared duration/easing tokens and is disabled
-  under `prefers-reduced-motion`. (planned: T-16)
+  under `prefers-reduced-motion`.
 
 ### Tab & chrome mechanics (T-17)
 - **S-66** — When tabs exceed the strip width, the strip scrolls (never clips),
