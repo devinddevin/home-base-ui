@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { PHASES, PROJECT_NAME_RE, STACKS, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
 import { phaseIndex, ProjectActions, ProjectMeta } from './ProjectBits.js'
 import { titleFor } from './format.js'
+import { Chip } from './ui.js'
 
 /** S-16: the "+ New project" card — name + stack, runs new-project.sh in a
  * visible scaffold terminal. */
@@ -30,10 +31,10 @@ function NewProjectCard({ open, onToggle, onSubmit }: {
         {STACKS.map(s => <option key={s} value={s}>{s}</option>)}
       </select>
       <div className="row">
-        <button disabled={!valid} onClick={() => { onSubmit(name, stack); onToggle(false) }}>
+        <button className="btn btn-primary" disabled={!valid} onClick={() => { onSubmit(name, stack); onToggle(false) }}>
           ▶ Scaffold
         </button>
-        <button className="ghost" onClick={() => onToggle(false)}>cancel</button>
+        <button className="btn btn-ghost" onClick={() => onToggle(false)}>cancel</button>
       </div>
     </div>
   )
@@ -63,9 +64,9 @@ export default function Overview({
     <div className="ov">
       {waiting.map(s => (
         <div key={s.id} className="ov-needs" data-session-id={s.id}>
-          <span className="tag">NEEDS YOU</span>
+          <Chip tone="warn">NEEDS YOU</Chip>
           <span className="msg">{titleFor(s.kind, s.cwd)} is waiting for input</span>
-          <button className="act" onClick={() => onOpenSession(s.id)}>Jump in →</button>
+          <button className="btn jump" onClick={() => onOpenSession(s.id)}>Jump in →</button>
         </div>
       ))}
 
@@ -81,7 +82,7 @@ export default function Overview({
               <div className="hd">
                 {/* S-4: card title opens the project homepage tab */}
                 <span className="nm link" onClick={() => onOpenProject(p)}>{p.name}</span>
-                <span className={`ph${p.phase === 'untracked' ? ' untracked' : ''}`}>{p.phase}</span>
+                <Chip tone={p.phase === 'untracked' ? 'warn' : 'accent'} className="ph">{p.phase}</Chip>
               </div>
               {at >= 0 && (
                 <div className="ov-seg">

@@ -105,3 +105,31 @@ describe('color math', () => {
     expect(alpha('#4f8cff', 0.53)).toBe('rgba(79, 140, 255, 0.53)')
   })
 })
+
+describe('S-61: elevation tiers derive for any theme', () => {
+  const tiers = (vars: Record<string, string>) => [
+    ['chrome', vars['--surface-0'], 'none'],
+    ['card', vars['--surface-2'], vars['--shadow-1']],
+    ['overlay', vars['--surface-3'], vars['--shadow-2']],
+  ] as const
+
+  it('S-61: presets and a synthetic custom theme emit three distinct tiers', () => {
+    const synthetic = { ...EMBER, name: 'Synthetic', ui: { ...EMBER.ui, bg0: '#101418', bg1: '#161b22' }, vars: undefined }
+    for (const t of [...PRESETS, synthetic]) {
+      const vars = deriveVars(t)
+      for (const [label, surface, shadow] of tiers(vars)) {
+        expect(surface, `${t.name} ${label} surface`).toBeTruthy()
+        expect(shadow, `${t.name} ${label} shadow`).toBeTruthy()
+      }
+      const pairs = tiers(vars).map(([, s, sh]) => `${s}|${sh}`)
+      expect(new Set(pairs).size, `${t.name} tiers must be pairwise distinct`).toBe(3)
+      expect(vars['--surface-0'], `${t.name} chrome sits below the stage`).not.toBe(t.ui.bg0)
+    }
+  })
+
+  it('S-61: light themes keep flat surfaces and let shadows carry depth', () => {
+    const vars = deriveVars(DAYLIGHT)
+    expect(vars['--surface-2']).toBe(DAYLIGHT.ui.bg1)
+    expect(vars['--shadow-1']).not.toBe(deriveVars(MIDNIGHT)['--shadow-1'])
+  })
+})

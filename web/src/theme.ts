@@ -34,6 +34,10 @@ export const alpha = (hex: string, a: number): string => {
   const [r, g, b] = parse(hex)
   return `rgba(${r}, ${g}, ${b}, ${a})`
 }
+const luminance = (hex: string): number => {
+  const [r, g, b] = parse(hex)
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+}
 
 // ---- derived vars: the extended palette every surface reads ----
 
@@ -41,12 +45,12 @@ export function deriveVars(theme: Theme): Record<string, string> {
   const ui = theme.ui
   const { bg0, bg1, bg2, border, text, textDim, accent, accentContrast, success, warning, danger } = ui
   const dark = '#000000'
+  const isLight = luminance(bg0) > 0.5
   return {
     '--bg0': bg0,
     '--bg1': bg1,
     '--bg-item': bg2,
     '--bg-chrome': mix(bg0, dark, 0.22),
-    '--bg-side': mix(bg0, dark, 0.12),
     '--bg-status': mix(bg0, dark, 0.28),
     '--border': border,
     '--border-card': mix(border, accent, 0.07),
@@ -86,6 +90,14 @@ export function deriveVars(theme: Theme): Record<string, string> {
     '--bad-tint-bg': mix(bg0, danger, 0.08),
     '--bad-tint-border': mix(border, danger, 0.25),
     '--scrim': 'rgba(0, 0, 0, 0.55)',
+    // S-61: elevation tiers — chrome (0) sits below the stage, cards (2)
+    // above it, overlays (3) on top. Dark themes elevate by lightening;
+    // light themes keep white surfaces and let the shadows carry depth.
+    '--surface-0': mix(bg0, dark, isLight ? 0.06 : 0.12),
+    '--surface-2': isLight ? bg1 : mix(bg1, '#ffffff', 0.025),
+    '--surface-3': isLight ? bg1 : mix(bg1, '#ffffff', 0.06),
+    '--shadow-1': `0 1px 2px ${alpha(dark, isLight ? 0.08 : 0.18)}`,
+    '--shadow-2': `0 16px 48px ${alpha(dark, isLight ? 0.22 : 0.45)}, 0 0 0 1px ${mix(border, text, 0.08)}`,
     // owned by the terminal palette, not derived from ui: the pane padding
     // must paint exactly what xterm paints or every theme gets an off ring
     '--term-bg': theme.terminal.background,
@@ -115,7 +127,7 @@ export const MIDNIGHT: Preset = {
   },
   // the exact hexes shell.css shipped with before tokenization (T-5..T-12)
   vars: {
-    '--bg-chrome': '#11141a', '--bg-side': '#141822', '--bg-status': '#10131a',
+    '--bg-chrome': '#11141a', '--surface-0': '#141822', '--bg-status': '#10131a',
     '--border-card': '#242c3e', '--hover-border': '#33405c', '--on-bg': '#232a3a',
     '--bright': '#e8eefc', '--dimmer': '#525d70', '--idle': '#39445c',
     '--accent-text': '#9cc0ff', '--accent-dim-text': '#6f88bb',
@@ -143,7 +155,7 @@ export const DAYLIGHT: Preset = {
     radius: '10px', fontUi: FONT_UI, fontMono: FONT_MONO,
   },
   vars: {
-    '--bg-chrome': '#e6e8ef', '--bg-side': '#eceef4', '--bg-status': '#e6e8ef',
+    '--bg-chrome': '#e6e8ef', '--surface-0': '#eceef4', '--bg-status': '#e6e8ef',
     '--bright': '#12161f', '--dimmer': '#98a1b2', '--scrim': 'rgba(20, 24, 34, 0.35)',
   },
   terminal: {

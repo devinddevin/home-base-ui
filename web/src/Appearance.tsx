@@ -6,6 +6,7 @@
 import { useEffect } from 'react'
 import { getThemes, type Theme } from './api.js'
 import { PRESETS, themeIdOf } from './theme.js'
+import { Chip } from './ui.js'
 
 export default function Appearance({ custom, onThemes, activeId, onPick, onClose }: {
   custom: Theme[]
@@ -28,7 +29,7 @@ export default function Appearance({ custom, onThemes, activeId, onPick, onClose
           ))}
         </span>
         <span className="nm">{t.name}</span>
-        {isCustom && <span className="tag">custom</span>}
+        {isCustom && <Chip tone="accent" className="tag">custom</Chip>}
         {id === activeId && <span className="cur">✓</span>}
       </button>
     )

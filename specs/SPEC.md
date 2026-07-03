@@ -82,12 +82,12 @@
 - **S-60** — Every font size, corner radius, and padding/gap in the shell
   stylesheet draws from the declared token scale (5 font-size steps, 3 radii +
   pill, 4px spacing grid); a stylesheet audit test fails on literals outside the
-  scale. (planned: T-15)
+  scale.
 - **S-61** — For any valid theme, the derived variables include three distinct
   surface-elevation tiers (chrome / cards / overlays) — themes inherit elevation
-  without declaring it. (planned: T-15)
+  without declaring it.
 - **S-62** — Keyboard focus paints the shared `:focus-visible` outline on every
-  interactive element; mouse clicks do not. (planned: T-15)
+  interactive element; mouse clicks do not.
 
 ### Motion & overlays (T-16)
 - **S-63** — At most one overlay (palette, appearance, help, context menu) is
