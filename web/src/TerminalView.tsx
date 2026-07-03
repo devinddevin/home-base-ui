@@ -5,6 +5,7 @@ import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
+import { footerAction } from './exitFooter.js'
 import { Icon } from './icons.js'
 import TermSearch, { type SearchResults } from './TermSearch.js'
 import { openLinkIfModified } from './linkOpener.js'
@@ -21,11 +22,21 @@ interface Props {
   active: boolean
   /** S-78: persisted Appearance toggle — selection lands on the clipboard. */
   copyOnSelect: boolean
+  /** S-84: the exit footer's Enter-to-close / R-to-rerun land here. */
+  onCloseTab: () => void
+  onRerun: () => void
 }
 
-export default function TerminalView({ sessionId, active, copyOnSelect }: Props) {
+export default function TerminalView({ sessionId, active, copyOnSelect, onCloseTab, onRerun }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [detached, setDetached] = useState(false)
+  // S-84: exited → footer with the code; keys handled by THIS pane's xterm
+  const [exited, setExited] = useState<{ code: number | null } | null>(null)
+  const exitedRef = useRef(false)
+  const onCloseTabRef = useRef(onCloseTab)
+  onCloseTabRef.current = onCloseTab
+  const onRerunRef = useRef(onRerun)
+  onRerunRef.current = onRerun
   // S-77 find bar; S-79 jump pill
   const [searchOpen, setSearchOpen] = useState(false)
   const [results, setResults] = useState<SearchResults | null>(null)
@@ -84,9 +95,18 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
     if (activeRef.current) fit.fit() // S-82: never measure a hidden pane
 
     // S-78: Ctrl+Shift+C/V clipboard, S-77: Ctrl+Shift+F opens find — these
-    // must win over the shell, so they're claimed at the xterm key hook
+    // must win over the shell, so they're claimed at the xterm key hook.
+    // S-84: after exit, the same hook serves the footer (per-pane by
+    // construction — only the focused terminal's xterm sees keys).
     term.attachCustomKeyEventHandler(e => {
-      if (e.type !== 'keydown' || !e.ctrlKey || !e.shiftKey) return true
+      if (e.type !== 'keydown') return true
+      if (exitedRef.current) {
+        const act = footerAction(e.key, true)
+        if (act === 'close') { onCloseTabRef.current(); return false }
+        if (act === 'rerun') { onRerunRef.current(); return false }
+        return true
+      }
+      if (!e.ctrlKey || !e.shiftKey) return true
       if (e.code === 'KeyF') {
         setSearchOpen(true)
         searchOpenRef.current = true
@@ -176,6 +196,8 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
             if (msg.type === 'exit') {
               done = true
               term.write(`\r\n\x1b[2m[exited: ${msg.code}]\x1b[0m\r\n`)
+              exitedRef.current = true
+              setExited({ code: (msg.code ?? null) as number | null })
             }
             if (msg.type === 'cleared') {
               // S-71: the server dropped its buffer — mirror it and resume
@@ -311,7 +333,15 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
       position: 'absolute', inset: 0, padding: TERM_INSET, background: 'var(--term-bg)',
       display: active ? 'block' : 'none',
     }}>
-      {detached && <div className="term-badge">reconnecting…</div>}
+      {/* S-84: honest copy — input goes nowhere until the socket is back */}
+      {detached && !exited && <div className="term-badge">reconnecting — keystrokes paused</div>}
+      {exited && (
+        <div className="term-footer">
+          exited{exited.code === null ? ' (killed)' : ` ${exited.code}`}
+          {' · '}<kbd className="bind">Enter</kbd> closes
+          {' · '}<kbd className="bind">R</kbd> reruns
+        </div>
+      )}
       {searchOpen && (
         <TermSearch onQuery={runQuery} onNav={runNav} onClose={closeSearch} results={results} />
       )}

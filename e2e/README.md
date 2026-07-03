@@ -12,7 +12,7 @@ clipboard, window focus). One script per story, each self-contained:
 ```sh
 npx playwright install chromium   # once
 npm run e2e                       # all stories
-node e2e/t19-verify.mjs           # one story
+node e2e/t20-verify.mjs           # one story
 ```
 
 Not part of `guardrails.ci` (needs a browser download); run before merging

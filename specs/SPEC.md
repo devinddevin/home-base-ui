@@ -151,28 +151,28 @@
 ### States, errors, first-run (T-20)
 - **S-83** — Spawn, respawn, scaffold, and task-run failures surface as
   dismissible toasts (auto-dismiss, hover pins, Retry where retryable); the
-  tree's error slot shows only scan errors. (planned: T-20)
+  tree's error slot shows only scan errors.
 - **S-84** — A disconnected terminal states that keystrokes are paused while
   reconnecting; an exited session shows a footer with its exit code and
   Enter-to-close / R-to-rerun, handled only while that pane is focused.
-  (planned: T-20)
+ 
 - **S-85** — A reopen-closed-tab action (shortcut + palette) restores the most
   recently closed tab from a stack of the last 10 via the placeholder restore
-  path. (planned: T-20)
+  path.
 - **S-86** — Running a task keeps focus on the homepage; only that task's row
   shows a pending state; results show age alongside exit code/duration; failures
-  toast with a View-log action opening the task session. (planned: T-20)
+  toast with a View-log action opening the task session.
 - **S-87** — Buttons that spawn (Respawn, Scaffold, task ▶) are single-fire:
-  disabled while their request is pending. (planned: T-20)
+  disabled while their request is pending.
 - **S-88** — A help overlay (`?` button / Ctrl+/) lists keyboard shortcuts and
-  the status-dot legend. (planned: T-20)
+  the status-dot legend.
 - **S-89** — Regions still loading after ~150 ms show geometry-matched skeletons
   rather than text placeholders; nothing flashes for faster loads.
-  (planned: T-20)
+ 
 - **S-90** — The project homepage presents one merged untracked/next-action
   call-to-action (never duplicated), and the Tasks panel labels its sources
   ("Guardrails checks" / "npm scripts") with the npm section collapsed by
-  default. (planned: T-20)
+  default.
 
 ## Non-behavioral requirements (measurable)
 - **S-50** — With the server warm, loading the app to an interactive Overview takes

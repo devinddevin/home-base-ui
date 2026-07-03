@@ -16,3 +16,12 @@ export const titleFor = (kind: string, cwd: string) => `${productName(kind)} · 
  * product name + directory. */
 export const labelFor = (s: { kind: string; cwd: string; name?: string | null; title?: string | null }) =>
   s.name ?? s.title ?? titleFor(s.kind, s.cwd)
+
+/** S-86: result recency — "just now" under a minute, then coarse units. */
+export const ageOf = (atMs: number, nowMs = Date.now()): string => {
+  const s = Math.max(0, Math.floor((nowMs - atMs) / 1000))
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
+  return `${Math.floor(s / 86400)}d ago`
+}

@@ -4,8 +4,11 @@ import {
   type ArtifactState, type CiState, type Phase, type ProjectHome as Home,
   type ProjectRoot, type SessionInfo, type SpawnKind, type TaskRef, type TaskWithRun,
 } from './api.js'
+import { ageOf } from './format.js'
 import { Icon } from './icons.js'
 import { nextActionFor } from './nextAction.js'
+import { Skeleton, useDelayedFlag } from './skeleton.js'
+import { pushToast } from './toasts.js'
 import { phaseIndex, ProjectMeta } from './ProjectBits.js'
 import { Chip, type ChipTone } from './ui.js'
 import { usePoll } from './usePoll.js'
@@ -19,60 +22,99 @@ interface Props {
   onSpawn: (kind: SpawnKind, cwd: string) => void
   /** S-12: open this project's specs/<file> preview tab */
   onOpenPreview: (file: string) => void
-  /** S-13: surface the spawned task terminal; the ref lets it respawn (S-7) */
-  onOpenTaskSession: (s: SessionInfo, task: TaskRef) => void
+  /** S-86: register the spawned task session (meta for S-7 respawn and the
+   * View-log toast) — focus stays on the homepage, no tab opens */
+  onTaskStarted: (s: SessionInfo, task: TaskRef) => void
+  /** S-86: the failure toast's View-log opens the task session tab */
+  onViewLog: (sessionId: string) => void
 }
 
 const TASKS_REFRESH_MS = 2000 // a run just finished? the list catches up fast
 
-/** S-13: runnable tasks with last exit code + duration. */
-function TasksPanel({ name, root, active, onRun }: {
+/** S-13/S-86: runnable tasks with last exit code, duration, and recency.
+ * Running keeps focus HERE — only the row goes pending; failures toast with
+ * a View-log action. S-90: sources are labeled, npm collapsed by default. */
+function TasksPanel({ name, root, active, onTaskStarted, onViewLog }: {
   name: string
   root: ProjectRoot
   active: boolean
-  onRun: (s: SessionInfo, task: TaskRef) => void
+  /** register the spawned session (meta for respawn/View-log) — no tab opens */
+  onTaskStarted: (s: SessionInfo, task: TaskRef) => void
+  onViewLog: (sessionId: string) => void
 }) {
   const [tasks, setTasks] = useState<TaskWithRun[] | null>(null)
-  const [running, setRunning] = useState(false)
-  const [runError, setRunError] = useState<string | null>(null)
+  // S-86/S-87: per-row pending — taskId → { startedAt, sessionId }
+  const [pending, setPending] = useState<Map<string, { startedAt: number; sessionId: string }>>(new Map())
 
   usePoll(live =>
     getTasks(name, root).then(r => { if (live()) setTasks(r.tasks) }).catch(() => {}),
   TASKS_REFRESH_MS, active, [name, root])
 
+  // S-86: a pending run resolves when a newer result lands; failures toast
+  useEffect(() => {
+    if (!tasks || pending.size === 0) return
+    const next = new Map(pending)
+    for (const t of tasks) {
+      const run = next.get(t.id)
+      if (!run || !t.lastRun || t.lastRun.at < run.startedAt) continue
+      next.delete(t.id)
+      if (t.lastRun.exitCode !== 0) {
+        pushToast(`${t.title} failed${t.lastRun.exitCode === null ? ' (killed)' : ` (exit ${t.lastRun.exitCode})`}`, {
+          action: { label: 'View log', run: () => onViewLog(run.sessionId) },
+        })
+      }
+    }
+    if (next.size !== pending.size) setPending(next)
+  }, [tasks])
+
   if (!tasks || tasks.length === 0) return null
   const run = async (taskId: string) => {
-    setRunning(true)
-    setRunError(null)
+    setPending(prev => new Map(prev).set(taskId, { startedAt: Date.now(), sessionId: '' }))
     try {
-      onRun(await runTask(name, root, taskId), { name, root, taskId })
+      const s = await runTask(name, root, taskId)
+      onTaskStarted(s, { name, root, taskId })
+      setPending(prev => new Map(prev).set(taskId, { startedAt: Date.now(), sessionId: s.id }))
     } catch (e) {
       // a rejected run must say so — silently doing nothing looks like a
-      // broken button (spec-review finding)
-      setRunError(String(e))
-    } finally {
-      setRunning(false)
+      // broken button (spec-review finding); failures toast (S-83)
+      setPending(prev => { const next = new Map(prev); next.delete(taskId); return next })
+      pushToast(`${taskId} failed to start: ${String(e)}`, {
+        action: { label: 'Retry', run: () => void run(taskId) },
+      })
     }
   }
+  const row = (t: TaskWithRun) => (
+    <div key={t.id} className="ph-row" data-task-id={t.id}>
+      {/* S-87: single-fire — the row's button disarms while its run flies */}
+      <button className="btn run" disabled={pending.has(t.id)} aria-label={`Run ${t.title}`}
+        onClick={() => void run(t.id)}><Icon name="play" size={12} /></button>
+      <span className="id">{t.title}</span>
+      {pending.has(t.id) ? (
+        <span className="exit pending">running…</span>
+      ) : t.lastRun && (
+        <span className={`exit ${t.lastRun.exitCode === 0 ? 'ok' : 'bad'}`}>
+          {t.lastRun.exitCode === 0 ? '✓'
+            : t.lastRun.exitCode === null ? '✗ killed' // signal, no exit code
+            : `✗ ${t.lastRun.exitCode}`}
+          {' · '}{(t.lastRun.durationMs / 1000).toFixed(1)}s
+          {' · '}{ageOf(t.lastRun.at)}
+        </span>
+      )}
+    </div>
+  )
+  const guardrails = tasks.filter(t => t.source === 'guardrails')
+  const npm = tasks.filter(t => t.source === 'npm')
   return (
     <div className="ph-col ph-tasks">
-      <div className="k">Tasks</div>
-      {runError && <div className="ph-row err">{runError}</div>}
-      {tasks.map(t => (
-        <div key={t.id} className="ph-row" data-task-id={t.id}>
-          <button className="btn run" disabled={running} aria-label={`Run ${t.title}`}
-            onClick={() => void run(t.id)}><Icon name="play" size={12} /></button>
-          <span className="id">{t.title}</span>
-          {t.lastRun && (
-            <span className={`exit ${t.lastRun.exitCode === 0 ? 'ok' : 'bad'}`}>
-              {t.lastRun.exitCode === 0 ? '✓'
-                : t.lastRun.exitCode === null ? '✗ killed' // signal, no exit code
-                : `✗ ${t.lastRun.exitCode}`}
-              {' · '}{(t.lastRun.durationMs / 1000).toFixed(1)}s
-            </span>
-          )}
-        </div>
-      ))}
+      {/* S-90: labeled sources — answers "what are all these tasks?" */}
+      {guardrails.length > 0 && <div className="k">Guardrails checks</div>}
+      {guardrails.map(row)}
+      {npm.length > 0 && (
+        <details className="ph-npm">
+          <summary className="k">npm scripts ({npm.length})</summary>
+          {npm.map(row)}
+        </details>
+      )}
     </div>
   )
 }
@@ -127,16 +169,32 @@ const CI_CHIP: Record<CiState, { text: string; tone: ChipTone }> = {
   pending: { text: 'CI …', tone: 'neutral' },
 }
 
-export default function ProjectHome({ name, root, ghConnected, active, onSpawn, onOpenPreview, onOpenTaskSession }: Props) {
+export default function ProjectHome({ name, root, ghConnected, active, onSpawn, onOpenPreview, onTaskStarted, onViewLog }: Props) {
   const [home, setHome] = useState<Home | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const showSkeleton = useDelayedFlag(home === null && error === null) // S-89
 
   useEffect(() => {
     getProjectHome(name, root).then(setHome).catch(e => setError(String(e)))
   }, [name, root])
 
   if (error) return <div className="ph-wrap"><p className="err">{error}</p></div>
-  if (!home) return <div className="ph-wrap"><p style={{ color: 'var(--dim)' }}>Scanning…</p></div>
+  if (!home) {
+    // S-89: geometry-matched skeleton after the grace window; nothing before
+    if (!showSkeleton) return <div className="ph-wrap" />
+    return (
+      <div className="ph-wrap">
+        <div className="ph-hero"><Skeleton style={{ width: 220, height: 28 }} /></div>
+        <div className="ph-pipe">
+          {PHASES.map(ph => <Skeleton key={ph} style={{ height: 96, flex: 1 }} />)}
+        </div>
+        <div className="ph-next">
+          <Skeleton style={{ height: 140, flex: 1 }} />
+          <Skeleton style={{ height: 140, flex: 1 }} />
+        </div>
+      </div>
+    )
+  }
 
   const { project: p, artifacts, ci, issues, commits } = home
   const at = phaseIndex(p.phase)
@@ -167,15 +225,13 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
           ))}
         </div>
       ) : (
-        // S-21: no specs/ — homepage still works; the pipeline area itself
-        // carries the link to scaffold
+        // S-21: no specs/ — homepage still works. S-90: the pipeline area
+        // only STATES untracked; the one call-to-action lives in the
+        // next-action panel below (it used to be duplicated here)
         <div className="ph-pipe">
           <div className="ph-ph cur ph-untracked">
             <span className="t">untracked</span>
-            <div className="ph-art"><span>no specs/ directory yet</span></div>
-            <button className="btn scaffold" onClick={() => onSpawn(action.kind, p.path)}>
-              Scaffold specs/ →
-            </button>
+            <div className="ph-art"><span>no specs/ directory yet — the next action below scaffolds it</span></div>
           </div>
         </div>
       )}
@@ -211,7 +267,7 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
       </div>
 
       <div className="ph-next">
-        <TasksPanel name={name} root={root} active={active} onRun={onOpenTaskSession} />
+        <TasksPanel name={name} root={root} active={active} onTaskStarted={onTaskStarted} onViewLog={onViewLog} />
       </div>
     </div>
   )

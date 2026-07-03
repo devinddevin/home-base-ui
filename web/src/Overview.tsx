@@ -3,6 +3,7 @@ import { PHASES, PROJECT_NAME_RE, STACKS, type ProjectInfo, type SessionInfo, ty
 import { phaseIndex, ProjectActions, ProjectMeta } from './ProjectBits.js'
 import { labelFor } from './format.js'
 import { Icon } from './icons.js'
+import { Skeleton, useDelayedFlag } from './skeleton.js'
 import { Chip } from './ui.js'
 
 /** S-16: the "+ New project" card — name + stack, runs new-project.sh in a
@@ -10,30 +11,42 @@ import { Chip } from './ui.js'
 function NewProjectCard({ open, onToggle, onSubmit }: {
   open: boolean
   onToggle: (open: boolean) => void
-  onSubmit: (name: string, stack: string) => void
+  onSubmit: (name: string, stack: string) => Promise<void>
 }) {
   const [name, setName] = useState('')
   const [stack, setStack] = useState<string>(STACKS[0])
+  const [busy, setBusy] = useState(false) // S-87: single-fire
   if (!open) {
     return (
       <button className="ov-card ov-new" onClick={() => onToggle(true)}><Icon name="plus" /> New project</button>
     )
   }
   const valid = PROJECT_NAME_RE.test(name)
+  const submit = async () => {
+    if (busy || !valid) return
+    setBusy(true)
+    try {
+      await onSubmit(name, stack)
+      onToggle(false)
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <div className="ov-card ov-new-form">
       <div className="hd"><span className="nm">New project</span></div>
       <input
         autoFocus placeholder="name (lowercase, digits, dashes)" value={name}
         onChange={e => setName(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter' && valid) { onSubmit(name, stack); onToggle(false) } }}
+        onKeyDown={e => { if (e.key === 'Enter') void submit() }}
       />
       <select value={stack} onChange={e => setStack(e.target.value)}>
         {STACKS.map(s => <option key={s} value={s}>{s}</option>)}
       </select>
       <div className="row">
-        <button className="btn btn-primary" disabled={!valid} onClick={() => { onSubmit(name, stack); onToggle(false) }}>
-          <Icon name="play" size={12} /> Scaffold
+        {/* S-87: disarmed while the scaffold request is in flight */}
+        <button className="btn btn-primary" disabled={!valid || busy} onClick={() => void submit()}>
+          <Icon name="play" size={12} /> {busy ? 'Scaffolding…' : 'Scaffold'}
         </button>
         <button className="btn btn-ghost" onClick={() => onToggle(false)}>cancel</button>
       </div>
@@ -50,7 +63,7 @@ interface Props {
   onSpawn: (kind: SpawnKind, cwd: string) => void
   onOpenSession: (id: string) => void
   onOpenProject: (p: ProjectInfo) => void
-  onNewProject: (name: string, stack: string) => void
+  onNewProject: (name: string, stack: string) => Promise<void>
   newProjectOpen: boolean
   onNewProjectToggle: (open: boolean) => void
 }
@@ -60,6 +73,7 @@ export default function Overview({
   onNewProject, newProjectOpen, onNewProjectToggle,
 }: Props) {
   const waiting = sessions.filter(s => s.status === 'waiting')
+  const showSkeleton = useDelayedFlag(projects === null && error === null) // S-89
 
   return (
     <div className="ov">
@@ -71,7 +85,12 @@ export default function Overview({
         </div>
       ))}
 
-      {!projects && !error && <p style={{ color: 'var(--dim)' }}>Scanning…</p>}
+      {/* S-89: geometry-matched card skeletons after the grace window */}
+      {!projects && !error && showSkeleton && (
+        <div className="ov-grid">
+          {[0, 1, 2].map(i => <Skeleton key={i} className="ov-skel" />)}
+        </div>
+      )}
       {error && <p className="err">{error}</p>}
 
       <div className="ov-grid">
