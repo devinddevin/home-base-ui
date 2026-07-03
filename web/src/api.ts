@@ -8,7 +8,7 @@ export type {
   SessionInfo, SessionStatus, SpawnKind, StageLayout, StoryRef,
   TabDescriptor, TaskDef, TaskRef, TaskResult, Theme,
 } from '../../server/types.js'
-export { PHASES } from '../../server/types.js'
+export { PHASES, PROJECT_NAME_RE, STACKS } from '../../server/types.js'
 
 async function get<T>(url: string): Promise<T> {
   const res = await fetch(url)
@@ -45,9 +45,10 @@ export const getTasks = (name: string, root: ProjectRoot) =>
 export const runTask = (name: string, root: ProjectRoot, taskId: string) =>
   postJson<SessionInfo>(`/api/tasks/${encodeURIComponent(name)}/run?root=${root}`, { taskId })
 
-export const getSpecFile = (name: string, root: ProjectRoot, file: string) =>
-  get<{ content: string; mtime: number }>(
-    `/api/projects/${encodeURIComponent(name)}/spec/${encodeURIComponent(file)}?root=${root}`)
+// `since` short-circuits the poll: an unchanged file answers {mtime} only
+export const getSpecFile = (name: string, root: ProjectRoot, file: string, since?: number) =>
+  get<{ content?: string; mtime: number }>(
+    `/api/projects/${encodeURIComponent(name)}/spec/${encodeURIComponent(file)}?root=${root}${since !== undefined ? `&since=${since}` : ''}`)
 
 // S-15: custom themes from the old cockpit's config dir, unchanged; oldActive
 // is the old cockpit's persisted selection (migrated when prefs has no theme)

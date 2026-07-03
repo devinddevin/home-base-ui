@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { validateTheme } from '../../server/themes.js'
 import {
   alpha, applyTheme, currentTheme, deriveVars, DAYLIGHT, EMBER, MIDNIGHT,
-  mix, onThemeChange, PRESETS, resolveThemeId, themeIdOf, xtermTheme,
+  mix, onThemeChange, PRESETS, resolveInitialTheme, resolveThemeId, themeIdOf, xtermTheme,
 } from './theme.js'
 
 describe('S-14: presets', () => {
@@ -17,7 +17,7 @@ describe('S-14: presets', () => {
 
   it('S-14: preset var overrides only pin keys the derivation defines', () => {
     for (const p of PRESETS) {
-      const derived = deriveVars(p.ui)
+      const derived = deriveVars(p)
       for (const k of Object.keys(p.vars ?? {})) {
         expect(derived[k], `${p.name} pins unknown var ${k}`).toBeDefined()
       }
@@ -46,7 +46,7 @@ describe('S-14: applyTheme restyles the shell', () => {
 
   it('S-14/S-15: a custom theme (14 ui keys, no pinned vars) derives a full palette', () => {
     const custom = { ...DAYLIGHT, name: 'My Custom', vars: undefined }
-    const keys = Object.keys(deriveVars(custom.ui))
+    const keys = Object.keys(deriveVars(custom))
     applyTheme(custom)
     const root = document.documentElement.style
     for (const k of keys) expect(root.getPropertyValue(k), k).not.toBe('')
@@ -61,6 +61,22 @@ describe('S-14: theme identity survives name collisions (judge finding)', () => 
     expect(resolveThemeId('Midnight', [impostor])).toBe(MIDNIGHT)
     expect(resolveThemeId('custom:Gone', [])).toBeNull()
     expect(resolveThemeId('Nope', [impostor])).toBeNull()
+  })
+})
+
+describe('S-14/S-15: boot resolution + old-cockpit migration', () => {
+  const custom = { ...EMBER, name: 'Sapphire' }
+  it('S-14: a prefs id wins over any old-cockpit selection', () => {
+    expect(resolveInitialTheme('Daylight', [custom], 'Sapphire').theme).toBe(DAYLIGHT)
+  })
+  it('S-15: no prefs choice → the old cockpit selection migrates when visible', () => {
+    expect(resolveInitialTheme(undefined, [custom], 'Sapphire'))
+      .toEqual({ theme: custom, id: 'custom:Sapphire' })
+  })
+  it('S-14: unknown ids and unmigratable selections fall back to midnight', () => {
+    expect(resolveInitialTheme('custom:Gone', [custom], null).theme).toBe(MIDNIGHT)
+    expect(resolveInitialTheme(undefined, [], 'Glass Cockpit').theme).toBe(MIDNIGHT)
+    expect(resolveInitialTheme(undefined, [custom], null).theme).toBe(MIDNIGHT)
   })
 })
 

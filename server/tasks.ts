@@ -3,20 +3,13 @@
  * session registry; exits are recorded so the list shows each task's last
  * exit code and duration. Results are in-memory (no persistence promised). */
 import { Router } from 'express'
-import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
-import { resolveProjectDirChecked } from './projects.js'
+import { readJsonFile } from './json.js'
+import { requireProjectDir } from './projects.js'
 import { onSessionExit, spawnSessionProc } from './sessions.js'
 import type { TaskDef, TaskResult } from './types.js'
-
-const readJson = async (p: string): Promise<Record<string, unknown> | null> => {
-  try {
-    const doc: unknown = JSON.parse(await fs.readFile(p, 'utf8'))
-    return typeof doc === 'object' && doc !== null ? doc as Record<string, unknown> : null
-  } catch { return null }
-}
 
 const stringEntries = (o: unknown): Array<[string, string]> =>
   typeof o === 'object' && o !== null
@@ -25,8 +18,8 @@ const stringEntries = (o: unknown): Array<[string, string]> =>
 
 export async function discoverTasks(dir: string): Promise<TaskDef[]> {
   const [guardrails, pkg] = await Promise.all([
-    readJson(path.join(dir, 'guardrails.json')),
-    readJson(path.join(dir, 'package.json')),
+    readJsonFile(path.join(dir, 'guardrails.json')),
+    readJsonFile(path.join(dir, 'package.json')),
   ])
   return [
     ...stringEntries(guardrails?.commands).map(([name, command]): TaskDef => ({
@@ -61,34 +54,28 @@ export function createTasksRouter(cfg: Config = CONFIG): Router {
   const router = Router()
 
   router.get('/tasks/:name', async (req, res) => {
-    const dir = await resolveProjectDirChecked(req.params.name, req.query.root, cfg)
-    if ('status' in dir) {
-      res.status(dir.status).json({ error: dir.error })
-      return
-    }
-    const tasks = await discoverTasks(dir.path)
+    const dir = await requireProjectDir(req.params.name, req.query.root, res, cfg)
+    if (dir === null) return
+    const tasks = await discoverTasks(dir)
     res.json({
-      tasks: tasks.map(t => ({ ...t, lastRun: results.get(resultKey(dir.path, t.id)) ?? null })),
+      tasks: tasks.map(t => ({ ...t, lastRun: results.get(resultKey(dir, t.id)) ?? null })),
     })
   })
 
   router.post('/tasks/:name/run', async (req, res) => {
-    const dir = await resolveProjectDirChecked(req.params.name, req.query.root, cfg)
-    if ('status' in dir) {
-      res.status(dir.status).json({ error: dir.error })
-      return
-    }
-    const task = (await discoverTasks(dir.path)).find(t => t.id === req.body?.taskId)
+    const dir = await requireProjectDir(req.params.name, req.query.root, res, cfg)
+    if (dir === null) return
+    const task = (await discoverTasks(dir)).find(t => t.id === req.body?.taskId)
     if (!task) {
       res.status(404).json({ error: 'no such task' })
       return
     }
-    const spawned = spawnSessionProc({ kind: 'task', cwd: dir.path, command: task.command }, cfg)
+    const spawned = spawnSessionProc({ kind: 'task', cwd: dir, command: task.command }, cfg)
     if ('error' in spawned) {
       res.status(400).json({ error: spawned.error })
       return
     }
-    pending.set(spawned.session.id, { key: resultKey(dir.path, task.id), startedAt: Date.now() })
+    pending.set(spawned.session.id, { key: resultKey(dir, task.id), startedAt: Date.now() })
     res.status(201).json(spawned.session)
   })
 

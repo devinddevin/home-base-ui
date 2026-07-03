@@ -37,7 +37,8 @@ export const alpha = (hex: string, a: number): string => {
 
 // ---- derived vars: the extended palette every surface reads ----
 
-export function deriveVars(ui: Theme['ui']): Record<string, string> {
+export function deriveVars(theme: Theme): Record<string, string> {
+  const ui = theme.ui
   const { bg0, bg1, bg2, border, text, textDim, accent, accentContrast, success, warning, danger } = ui
   const dark = '#000000'
   return {
@@ -85,7 +86,9 @@ export function deriveVars(ui: Theme['ui']): Record<string, string> {
     '--bad-tint-bg': mix(bg0, danger, 0.08),
     '--bad-tint-border': mix(border, danger, 0.25),
     '--scrim': 'rgba(0, 0, 0, 0.55)',
-    '--term-bg': mix(bg0, dark, 0.15),
+    // owned by the terminal palette, not derived from ui: the pane padding
+    // must paint exactly what xterm paints or every theme gets an off ring
+    '--term-bg': theme.terminal.background,
     '--radius': ui.radius,
     '--font-ui': ui.fontUi,
     '--font-mono': ui.fontMono,
@@ -122,7 +125,7 @@ export const MIDNIGHT: Preset = {
     '--warn-text': '#c9a86a', '--warn-text-bright': '#e8d9a8', '--warn-contrast': '#221a02',
     '--warn-tint-bg': '#2a2210', '--warn-tint-bg-deep': '#181307', '--warn-tint-border': '#4d3f14',
     '--bad-tint-bg': '#24100f', '--bad-tint-border': '#5c2020',
-    '--term-bg': '#12151c', '--row-border': '#20263466',
+    '--row-border': '#20263466',
   },
   terminal: {
     background: '#12151c', foreground: '#c3cad6', cursor: '#4f8cff',
@@ -142,7 +145,6 @@ export const DAYLIGHT: Preset = {
   vars: {
     '--bg-chrome': '#e6e8ef', '--bg-side': '#eceef4', '--bg-status': '#e6e8ef',
     '--bright': '#12161f', '--dimmer': '#98a1b2', '--scrim': 'rgba(20, 24, 34, 0.35)',
-    '--term-bg': '#fbfbfd',
   },
   terminal: {
     background: '#fbfbfd', foreground: '#333a48', cursor: '#2f6fe0',
@@ -180,6 +182,23 @@ export function resolveThemeId(id: string, custom: Theme[]): Theme | null {
     : PRESETS.find(t => t.name === id) ?? null
 }
 
+/** Boot resolution: prefs' namespaced id wins; with no choice in prefs yet,
+ * migrate the OLD cockpit's persisted selection when it names a custom theme
+ * we can still see (S-15's "unchanged" includes what the user was looking
+ * at); otherwise midnight. Always yields a theme. */
+export function resolveInitialTheme(
+  prefsTheme: unknown, custom: Theme[], oldActive: string | null,
+): { theme: Theme; id: string } {
+  if (typeof prefsTheme === 'string') {
+    const t = resolveThemeId(prefsTheme, custom)
+    if (t) return { theme: t, id: prefsTheme } // unknown/deleted id falls through
+  } else {
+    const migrated = custom.find(t => t.name === oldActive)
+    if (migrated) return { theme: migrated, id: themeIdOf(migrated, true) }
+  }
+  return { theme: MIDNIGHT, id: DEFAULT_THEME }
+}
+
 // ---- application + subscription (terminals re-theme live) ----
 
 export const xtermTheme = (t: Theme): XtermTheme => {
@@ -209,9 +228,7 @@ export function onThemeChange(cb: (t: Theme) => void): () => void {
  * subscribers. Presets pin exact vars; customs (plain Themes — Preset with
  * no `vars`) derive theirs. */
 export function applyTheme(theme: Preset): void {
-  // the pane padding around xterm must paint the terminal's own background —
-  // a derived shade leaves an off-color ring on non-midnight themes
-  const vars = { ...deriveVars(theme.ui), '--term-bg': theme.terminal.background, ...theme.vars }
+  const vars = { ...deriveVars(theme), ...theme.vars }
   for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v)
   current = theme
   for (const cb of listeners) cb(theme)

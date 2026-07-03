@@ -7,6 +7,11 @@ export type Phase = typeof PHASES[number] | 'untracked'
 
 export type SpawnKind = 'bash' | 'claude' | 'task' | 'scaffold'
 
+/** S-16: the scaffold wire contract — the form and the server must agree on
+ * stacks and the name rule, so both live here. */
+export const STACKS = ['node-ts', 'python', 'rust', 'generic'] as const
+export const PROJECT_NAME_RE = /^[a-z0-9][a-z0-9-]{0,49}$/
+
 export type SessionStatus = 'running' | 'waiting' | 'idle' | 'exited'
 
 /** S-7/S-13: a task session's origin. A dead task placeholder can't respawn

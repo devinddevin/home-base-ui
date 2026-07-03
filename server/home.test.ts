@@ -168,6 +168,15 @@ describe('S-4: GET /api/projects/:name serves exactly the scanned roots', () => 
       expect(body.content).toContain('- **S-1**')
       expect(typeof body.mtime).toBe('number')
 
+      // S-12/S-50: the steady-state poll short-circuits — unchanged file
+      // answers {mtime} without content; a stale `since` gets the full doc
+      const same = await (await fetch(
+        `${base}/api/projects/app/spec/SPEC.md?root=projects&since=${body.mtime}`)).json()
+      expect(same).toEqual({ mtime: body.mtime })
+      const stale = await (await fetch(
+        `${base}/api/projects/app/spec/SPEC.md?root=projects&since=0`)).json()
+      expect(stale.content).toContain('- **S-1**')
+
       expect((await fetch(`${base}/api/projects/app/spec/nope.md?root=projects`)).status).toBe(404)
       expect((await fetch(`${base}/api/projects/app/spec/%2e%2e%2fa.md?root=projects`)).status)
         .toBeGreaterThanOrEqual(400)

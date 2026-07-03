@@ -4,10 +4,11 @@
  * only writer of these files). Presets live in the web bundle (they're
  * design tokens, not data); the active choice persists in prefs. */
 import { Router } from 'express'
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
+import { readJsonFile } from './json.js'
 import type { Theme } from './types.js'
 
 const UI_KEYS = ['bg0', 'bg1', 'bg2', 'border', 'text', 'textDim', 'accent',
@@ -38,17 +39,12 @@ export function createThemesRouter(cfg: Config = CONFIG): Router {
     let custom: Theme[] = []
     try {
       const files = (await readdir(themesDir)).filter(f => f.endsWith('.json')).sort()
-      const docs = await Promise.all(files.map(async f => {
-        try { return JSON.parse(await readFile(path.join(themesDir, f), 'utf8')) as unknown }
-        catch { return null } // one corrupt file must not sink the list
-      }))
-      custom = docs.filter((t): t is Theme => validateTheme(t) === null)
+      // corrupt/invalid files are skipped, never fatal (readJsonFile → null)
+      const docs = await Promise.all(files.map(f => readJsonFile(path.join(themesDir, f))))
+      custom = docs.filter((t): t is Theme & Record<string, unknown> => validateTheme(t) === null)
     } catch { /* no themes dir yet — empty list, not an error */ }
-    let oldActive: string | null = null
-    try {
-      const settings = JSON.parse(await readFile(path.join(cfg.configDir, 'settings.json'), 'utf8')) as { activeTheme?: unknown }
-      if (typeof settings.activeTheme === 'string') oldActive = settings.activeTheme
-    } catch { /* no old cockpit settings — nothing to migrate */ }
+    const settings = await readJsonFile(path.join(cfg.configDir, 'settings.json'))
+    const oldActive = typeof settings?.activeTheme === 'string' ? settings.activeTheme : null
     res.json({ custom, oldActive })
   })
 

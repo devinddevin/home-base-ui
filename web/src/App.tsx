@@ -4,7 +4,7 @@ import {
   type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor, type TaskRef, type Theme,
 } from './api.js'
 import Appearance from './Appearance.js'
-import { applyTheme, DEFAULT_THEME, PRESETS, resolveThemeId, themeIdOf } from './theme.js'
+import { applyTheme, DEFAULT_THEME, PRESETS, resolveInitialTheme, themeIdOf } from './theme.js'
 import { buildActions, contributeActions } from './actions.js'
 import { basename, titleFor } from './format.js'
 import { reconcileLayout, restoreProjectTabs, sanitizeLayout, serializeLayout, type RestoredTab } from './layout.js'
@@ -59,7 +59,11 @@ export default function App() {
     if (t.kind === 'preview') return { kind: 'preview', name: t.name, root: t.root, path: t.path, file: t.file }
     if (t.kind === 'placeholder') return { kind: 'session', spawnKind: t.spawnKind, cwd: t.cwd, task: t.task }
     const meta = sessionMeta.current.get(t.id)
-    return meta ? { kind: 'session', spawnKind: meta.kind, cwd: meta.cwd, task: meta.task } : null
+    // scaffolds are one-shot: name+stack aren't persisted and new-project.sh
+    // can't run twice, so a saved scaffold tab would only ever be a dead
+    // placeholder that errors on respawn (altitude finding) — don't save it
+    if (!meta || meta.kind === 'scaffold') return null
+    return { kind: 'session', spawnKind: meta.kind, cwd: meta.cwd, task: meta.task }
   }
   const toTab = (rt: RestoredTab, byId: Map<string, SessionInfo>): Tab => {
     if (rt.kind === 'project') return projectTab(rt)
@@ -121,15 +125,10 @@ export default function App() {
       getThemes().catch(() => ({ custom: [] as Theme[], oldActive: null })),
     ]).then(([prefs, list, themes]) => {
       lastPrefs.current = prefs
-      customThemes.current = themes.custom
-      // no choice in prefs yet → migrate the OLD cockpit's persisted
-      // selection when it names a custom theme we can still see (S-15's
-      // "unchanged" should include what the user was looking at)
-      const migrated = themes.custom.some(t => t.name === themes.oldActive)
-        ? `custom:${themes.oldActive}` : DEFAULT_THEME
-      const savedId = typeof prefs.theme === 'string' ? prefs.theme : migrated
-      const saved = resolveThemeId(savedId, themes.custom)
-      if (saved) pickThemeLocal(saved, savedId) // unknown/deleted id → midnight fallback
+      setCustomThemes(themes.custom)
+      // prefs' id wins; else theme.ts migrates the old cockpit's selection
+      const boot = resolveInitialTheme(prefs.theme, themes.custom, themes.oldActive)
+      pickThemeLocal(boot.theme, boot.id)
       rememberSessions(list)
       const live = list.filter(s => s.status !== 'exited')
       const byId = new Map(live.map(s => [s.id, s]))
@@ -184,10 +183,7 @@ export default function App() {
       // arrangement — that's what "restores on next visit" (S-11) means
       layout.projects = { ...savedProjects.current, ...layout.projects }
       savedProjects.current = layout.projects
-      const fresh = await getPrefs().catch(() => null)
-      if (fresh === null) return
-      lastPrefs.current = fresh
-      await putPrefs({ ...fresh, layout, theme: themeIdRef.current }).catch(() => { /* best-effort */ })
+      await persistPrefs({ layout })
     }, overdue ? 0 : PERSIST_DEBOUNCE_MS)
     return () => clearTimeout(t)
   }, [stage, sessions]) // sessions: meta for session-tab descriptors
@@ -313,31 +309,36 @@ export default function App() {
       : [{ id: 'split:right', title: 'Split — move tab right', run: () => splitRight(stageRef.current.activeTab) }]
   }), [])
 
-  // S-14: apply + remember locally; persistence merges over a fresh prefs
-  // read like the layout persist does, so the two writers can't clobber
-  // each other's keys.
-  const customThemes = useRef<Theme[]>([])
-  const [themeName, setThemeName] = useState(DEFAULT_THEME)
+  // S-14/S-15: one custom-theme list drives the panel AND the palette
+  // actions (a boot-time-only ref would let the two diverge — reuse finding)
+  const [customThemes, setCustomThemes] = useState<Theme[]>([])
+  const customThemesRef = useRef<Theme[]>([])
+  customThemesRef.current = customThemes
   const [themeId, setThemeId] = useState(DEFAULT_THEME)
-  // the persist effect and pagehide flush read this ref, so EVERY prefs
-  // writer asserts the current theme — a debounced layout write racing a
-  // theme pick can no longer revert the key (spec-review finding)
+  const themeName = themeId.replace(/^custom:/, '') // display name is derivable
+  // the prefs writers read this ref, so EVERY write asserts the current
+  // theme — a debounced layout write racing a theme pick can no longer
+  // revert the key (spec-review finding)
   const themeIdRef = useRef(DEFAULT_THEME)
   themeIdRef.current = themeId
   const pickThemeLocal = (t: Theme, id: string) => {
     applyTheme(t)
-    setThemeName(t.name)
     setThemeId(id)
     themeIdRef.current = id // state set is async; writers may read before re-render
+  }
+  /** The ONE fresh-read → merge → put sequence every prefs writer shares
+   * (except the pagehide flush, which has no time for a fresh read). */
+  const persistPrefs = async (patch: Record<string, unknown>) => {
+    const fresh = await getPrefs().catch(() => null)
+    if (fresh === null) return // skip rather than clobber; a later write catches up
+    lastPrefs.current = { ...fresh, theme: themeIdRef.current, ...patch }
+    await putPrefs(lastPrefs.current).catch(() => { /* best-effort */ })
   }
   // persisted as the namespaced id, so a custom theme sharing a preset's
   // name survives restarts as itself (judge finding)
   const pickTheme = async (t: Theme, id: string) => {
     pickThemeLocal(t, id)
-    const fresh = await getPrefs().catch(() => null)
-    if (fresh === null) return // the next layout persist will carry the theme
-    lastPrefs.current = { ...fresh, theme: id }
-    await putPrefs(lastPrefs.current).catch(() => { /* best-effort */ })
+    await persistPrefs({})
   }
   const [showAppearance, setShowAppearance] = useState(false)
   // S-10: the "switch theme" palette actions T-9 owed to this story — one
@@ -349,7 +350,7 @@ export default function App() {
       title: `Theme: ${t.name}`,
       run: () => void pickTheme(t, themeIdOf(t, false)),
     })),
-    ...customThemes.current.map(t => ({
+    ...customThemesRef.current.map(t => ({
       id: `theme:${themeIdOf(t, true)}`,
       title: `Theme: ${t.name} (custom)`,
       run: () => void pickTheme(t, themeIdOf(t, true)),
@@ -403,8 +404,10 @@ export default function App() {
       return (
         <div key={t.id} className="ph-host" hidden={t.id !== shownId}>
           <ProjectHome
-            name={t.name} root={t.root} path={t.path} ghConnected={ghUp}
-            onSpawn={spawn} onOpenPreview={openPreview} onOpenTaskSession={openTaskSession}
+            name={t.name} root={t.root} ghConnected={ghUp} active={t.id === shownId}
+            onSpawn={spawn}
+            onOpenPreview={file => openPreview({ name: t.name, root: t.root, path: t.path }, file)}
+            onOpenTaskSession={openTaskSession}
           />
         </div>
       )
@@ -412,7 +415,7 @@ export default function App() {
     if (t.kind === 'preview') {
       return (
         <div key={t.id} className="ph-host" hidden={t.id !== shownId}>
-          <Preview name={t.name} root={t.root} file={t.file} />
+          <Preview name={t.name} root={t.root} file={t.file} active={t.id === shownId} />
         </div>
       )
     }
@@ -510,8 +513,10 @@ export default function App() {
 
         {showAppearance && (
           <Appearance
+            custom={customThemes}
+            onThemes={setCustomThemes}
             activeId={themeId}
-            onPick={(t, custom) => void pickTheme(t, themeIdOf(t, custom))}
+            onPick={(t, id) => void pickTheme(t, id)}
             onClose={() => setShowAppearance(false)}
           />
         )}

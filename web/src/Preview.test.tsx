@@ -22,7 +22,7 @@ const serve = (docs: Array<{ content: string; mtime: number }>) => {
 describe('S-12: markdown preview', () => {
   it('S-12: renders headings and emphasis from the spec file', async () => {
     serve([{ content: '# Spec\n\n- **S-1** — behavior one\n', mtime: 1 }])
-    render(<Preview name="app" root="projects" file="SPEC.md" />)
+    render(<Preview name="app" root="projects" file="SPEC.md" active />)
     expect(await screen.findByRole('heading', { name: 'Spec' })).toBeTruthy()
     expect(screen.getByText('S-1')).toBeTruthy()
   })
@@ -34,7 +34,7 @@ describe('S-12: markdown preview', () => {
       { content: '# Old title', mtime: 1 },
       { content: '# New title', mtime: 2 },
     ])
-    render(<Preview name="app" root="projects" file="SPEC.md" />)
+    render(<Preview name="app" root="projects" file="SPEC.md" active />)
     await act(async () => { await vi.advanceTimersByTimeAsync(10) })
     expect(screen.getByRole('heading', { name: 'Old title' })).toBeTruthy()
 
@@ -46,7 +46,7 @@ describe('S-12: markdown preview', () => {
 
   it('S-12: script content is sanitized out of the rendered preview', async () => {
     serve([{ content: 'hello <script>window.pwned = true</script> world', mtime: 1 }])
-    render(<Preview name="app" root="projects" file="SPEC.md" />)
+    render(<Preview name="app" root="projects" file="SPEC.md" active />)
     await screen.findByText(/hello/)
     expect(document.querySelector('script')).toBeNull()
     expect((window as unknown as { pwned?: boolean }).pwned).toBeUndefined()
