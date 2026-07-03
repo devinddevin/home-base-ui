@@ -10,37 +10,22 @@ import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.js'
+import { stubBootFetch, stubStripApis } from './testing/bootStubs.js'
 import { installDialogPolyfill } from './testing/jsdomDialog.js'
 
 installDialogPolyfill()
 
-const json = (data: unknown) =>
-  Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) } as Response)
+const stubFetch = stubBootFetch
 
-const stubFetch = (prefs: Record<string, unknown> = {}) =>
-  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.includes('/api/sessions/events')) return new Promise<Response>(() => {})
-    if (url.includes('/api/sessions')) return json([])
-    if (url.includes('/api/projects')) return json([])
-    if (url.includes('/api/gh')) return json({ connected: false })
-    if (url.includes('/api/themes')) return json({ custom: [], oldActive: null })
-    if (url.includes('/api/prefs')) return json(prefs)
-    // an unknown endpoint means App grew a boot call this stub doesn't model —
-    // fail loudly instead of silently feeding it {} (review finding)
-    throw new Error(`App.test fetch stub: unmodeled URL ${url}`)
-  }))
-
+let restoreStripApis: () => void
 beforeEach(() => {
-  // jsdom ships neither — the strip's overflow check and active-in-view
-  // scroll (S-66) need both to exist
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
-  Element.prototype.scrollIntoView = vi.fn()
+  restoreStripApis = stubStripApis()
   stubFetch()
 })
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  restoreStripApis()
 })
 
 // two dead sessions restore as cheap placeholder tabs — a populated strip
@@ -73,7 +58,9 @@ describe('S-66: the strip keeps the active tab in view', () => {
     const tabs = css.match(/\.tabs \{([^}]*)\}/)?.[1] ?? ''
     expect(tabs).toContain('height: 36px')
     expect(tabs).toContain('overflow-x: auto')
-    expect(css).toMatch(/\.tabs\.overflowing \{[^}]*mask-image: linear-gradient\(90deg/)
+    // scroll-position-aware fades: each clipped edge fades independently
+    expect(css).toMatch(/\.tabs\.overflowing\.fade-r \{[^}]*mask-image: linear-gradient\(90deg/)
+    expect(css).toMatch(/\.tabs\.overflowing\.fade-l \{[^}]*mask-image: linear-gradient\(90deg, transparent/)
   })
 })
 
@@ -112,6 +99,15 @@ describe('S-67: the nested close button stays keyboard-activatable', () => {
     fireEvent(tabTwo, tabEnter)
     expect(tabEnter.defaultPrevented).toBe(true)
     expect(document.querySelector('.tab.on')?.textContent).toContain('bash · two')
+  })
+
+  it('S-68: Delete on a focused tab closes it (APG tabs keyboard path)', async () => {
+    stubFetch(TWO_TABS)
+    render(<App />)
+    const tab = (await screen.findByText('bash · one')).closest('.tab')!
+    fireEvent.keyDown(tab, { key: 'Delete' })
+    expect(screen.queryByText('bash · one')).toBeNull()
+    expect(screen.queryByText('bash · two')).toBeTruthy()
   })
 })
 

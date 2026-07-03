@@ -2,7 +2,7 @@ import type { Phase, SpawnKind, StoryRef } from './api.js'
 
 export interface NextAction { label: string; button: string; kind: SpawnKind }
 
-const CONTINUE = '▶ Continue with Claude'
+const CONTINUE = 'Continue with Claude'
 
 /** S-4: the homepage CTA names the phase's forward move; S-21: untracked
  * projects get the scaffold link. Every action launches Claude in the
@@ -24,6 +24,6 @@ export function nextActionFor(phase: Phase, nextStory: StoryRef | null): NextAct
       }
     case 'verify': return { label: 'Run the review loop', button: CONTINUE, kind: 'claude' }
     case 'untracked':
-      return { label: 'Scaffold specs/', button: '▶ Scaffold with Claude', kind: 'claude' }
+      return { label: 'Scaffold specs/', button: 'Scaffold with Claude', kind: 'claude' }
   }
 }

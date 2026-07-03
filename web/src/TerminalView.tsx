@@ -108,13 +108,15 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
 
   useEffect(() => { if (active) hostRef.current?.querySelector('textarea')?.focus() }, [active])
 
+  // T-17 chrome polish: breathing room around the grid (the xterm viewport
+  // supplies its own right-side scrollbar gutter, hence the slim 4px);
+  // background stays --term-bg so the padding paints exactly what xterm
+  // paints (S-14 — no off-shade ring). Wrapper padding and host inset must
+  // agree, hence the one constant.
+  const TERM_INSET = '12px 4px 12px 16px'
   return (
-    // T-17 chrome polish: breathing room around the grid (the xterm viewport
-    // supplies its own right-side scrollbar gutter, hence the slim 4px);
-    // background stays --term-bg so the padding paints exactly what xterm
-    // paints (S-14 — no off-shade ring).
     <div style={{
-      position: 'absolute', inset: 0, padding: '12px 4px 12px 16px', background: 'var(--term-bg)',
+      position: 'absolute', inset: 0, padding: TERM_INSET, background: 'var(--term-bg)',
       display: active ? 'block' : 'none',
     }}>
       {detached && (
@@ -126,7 +128,7 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
           reconnecting…
         </div>
       )}
-      <div ref={hostRef} style={{ position: 'absolute', inset: '12px 4px 12px 16px' }} />
+      <div ref={hostRef} style={{ position: 'absolute', inset: TERM_INSET }} />
     </div>
   )
 }

@@ -13,6 +13,7 @@ export const PATHS = {
   plus: 'M12 5v14M5 12h14',
   palette: 'M12 22A10 10 0 1 1 22 12c0 2.5-1.6 3.5-3.3 3.5h-2.2a2.5 2.5 0 0 0-1.9 4.1c.6.7.2 2.4-2.6 2.4zM7.5 10.5h.01M12 7.5h.01M16.5 10.5h.01',
   x: 'M18 6 6 18M6 6l12 12',
+  play: 'M7 4.8v14.4a.5.5 0 0 0 .76.43l11.8-7.2a.5.5 0 0 0 0-.86L7.76 4.37A.5.5 0 0 0 7 4.8z',
   help: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM9.3 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.7 2.2-2.7 3.5M12 17h.01',
   // split / circle-dot / chevron-left arrive with the stories that consume
   // them (T-18/T-19) — no dead icons, same rule as no dead tokens

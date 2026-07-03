@@ -5,23 +5,32 @@
 // reappear in any component) and a render audit (labelled icons expose their
 // name; icon-only buttons carry an aria-label).
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.js'
 import { Icon, PATHS } from './icons.js'
+import { stubBootFetch, stubStripApis } from './testing/bootStubs.js'
 import { installDialogPolyfill } from './testing/jsdomDialog.js'
 
 installDialogPolyfill()
 
 // ---- source audit ----
 
-// every font-glyph icon T-17 retired; none may creep back into a component
-const FORBIDDEN = ['⌂', '¶', '✳', '▮', '◐', '🖥', '❮', '✕', '×', '✦', '⬒']
+// every font-glyph icon T-17 retired; none may creep back into a component.
+// ✓ ✗ … — · ↑ stay: those are typographic marks inside text runs, not
+// pictographic chrome (the S-69 line drawn at review).
+const FORBIDDEN = ['⌂', '¶', '✳', '▮', '◐', '🖥', '❮', '✕', '×', '✦', '⬒', '▶', '●']
 
+// recursive, and .css counts too — a `content: '✕'` would otherwise evade the
+// sweep (review finding)
 const SRC = __dirname
-const sources = readdirSync(SRC)
-  .filter(f => /\.(tsx|ts)$/.test(f) && !/\.test\.(tsx|ts)$/.test(f))
+const walk = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap(d =>
+    d.isDirectory() ? walk(join(dir, d.name))
+      : /\.(tsx|ts|css)$/.test(d.name) && !/\.test\.(tsx|ts)$/.test(d.name) ? [join(dir, d.name)]
+      : [])
+const sources = walk(SRC).map(f => relative(SRC, f))
 
 const stripComments = (code: string) =>
   code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?<!:)\/\/.*$/gm, '')
@@ -33,6 +42,16 @@ describe('S-69: no font-character icons in the shell sources', () => {
       for (const glyph of FORBIDDEN) {
         expect(code.includes(glyph), `${file} contains "${glyph}"`).toBe(false)
       }
+    }
+  })
+
+  it('S-69: every bundled icon is consumed by product code (no dead icons)', () => {
+    const product = sources
+      .filter(f => f !== 'icons.tsx' && !f.startsWith('testing/'))
+      .map(f => readFileSync(join(SRC, f), 'utf8'))
+      .join('\n')
+    for (const name of Object.keys(PATHS)) {
+      expect(product.includes(`name="${name}"`), `icon "${name}" has no consumer`).toBe(true)
     }
   })
 })
@@ -70,9 +89,6 @@ describe('S-69: the Icon component exposes accessible names', () => {
 
 // ---- chrome audit: icon-only buttons in the real shell ----
 
-const json = (data: unknown) =>
-  Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) } as Response)
-
 // a saved layout with one dead session → a placeholder tab, so the strip
 // (and its close button) exists without spawning xterm in jsdom
 const PREFS = {
@@ -80,23 +96,15 @@ const PREFS = {
 }
 
 describe('S-69: every icon-only button in the chrome has an aria-label', () => {
+  let restoreStripApis: () => void
   beforeEach(() => {
-    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
-    Element.prototype.scrollIntoView = vi.fn()
-    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url.includes('/api/sessions/events')) return new Promise<Response>(() => {})
-      if (url.includes('/api/sessions')) return json([])
-      if (url.includes('/api/projects')) return json([])
-      if (url.includes('/api/gh')) return json({ connected: false })
-      if (url.includes('/api/themes')) return json({ custom: [], oldActive: null })
-      if (url.includes('/api/prefs')) return json(PREFS)
-      throw new Error(`icons.test fetch stub: unmodeled URL ${url}`)
-    }))
+    restoreStripApis = stubStripApis()
+    stubBootFetch(PREFS)
   })
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+    restoreStripApis()
   })
 
   it('S-69: activity bar, tab close — all named; their icons decorative', async () => {

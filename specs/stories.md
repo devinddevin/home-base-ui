@@ -209,7 +209,11 @@
   - Notes: ~10 bundled Lucide-style SVG paths (14px, stroke 1.75,
     currentColor); 36px strip, hover-only ✕ (≥20px hit), fade mask + scroll +
     scrollIntoView; terminal pane padding + accent selection; one scrollbar
-    treatment (terminal, sidebar, palette, markdown).
+    treatment (terminal, sidebar, palette, markdown). Review lines drawn:
+    S-69 forbids pictographic glyphs (⌂ ¶ ✕ ▶ ● …) — ✓ ✗ … — · ↑ inside text
+    runs are typographic marks, not icons (icons.test.tsx enforces the list);
+    tab Delete-key close covers keyboard/AT users; roving tabindex + arrow-key
+    tab navigation deferred to T-19's keyboard model (S-80).
 - [ ] **T-18 — Session lifecycle + attention** (L)
   - Covers: S-70, S-71, S-72, S-73, S-74, S-75, S-76
   - Verified by: kill e2e (pty gone from registry + tree within 2 s; SIGKILL

@@ -149,6 +149,26 @@ describe('S-11: stage reducer invariants', () => {
     expect(layout.right).toEqual([0]) // c kept its pane, remapped to its new index
   })
 
+  it('S-67: a reorder lands in the per-project sub-snapshot too', () => {
+    // two tabs in the same project, one elsewhere — swap the pair, and the
+    // project's own saved arrangement must carry the new order (S-11 restore
+    // replays the sub-snapshot when the project is revisited)
+    const s0 = state({ rightIds: [], activeRight: null })
+    const s1 = stageReducer(s0, { type: 'reorder', id: 'c', beforeId: 'a' })
+    const desc: Record<string, { spawnKind: 'bash' | 'claude'; cwd: string }> = {
+      a: { spawnKind: 'bash', cwd: '/p/alpha' },
+      b: { spawnKind: 'bash', cwd: '/p/beta' },
+      c: { spawnKind: 'claude', cwd: '/p/alpha' },
+    }
+    const layout = serializeLayout(
+      s1.tabs.map(t => ({ id: t.id, descriptor: { kind: 'session' as const, ...desc[t.id]! } })),
+      s1.rightIds, s1.activeTab, s1.activeLeft, s1.activeRight,
+    )
+    // alpha's sub-snapshot lists c (claude) before a (bash) — the new order
+    expect(layout.projects?.['/p/alpha']?.tabs.map(d => (d.kind === 'session' ? d.spawnKind : '')))
+      .toEqual(['claude', 'bash'])
+  })
+
   it('S-11: openMany appends missing tabs and surfaces the restored right tab', () => {
     const s1 = stageReducer(state(), {
       type: 'openMany',

@@ -388,21 +388,33 @@ export default function App() {
   ]), [])
   const [showNewProject, setShowNewProject] = useState(false)
 
-  // S-66: the strip scrolls, never clips — fade the overflow edge only while
-  // there IS overflow (class toggled straight on the node; no re-render churn)
+  // S-66: the strip scrolls, never clips — fade only the edge that actually
+  // hides content, tracked per scroll position (classes toggled straight on
+  // the node; no re-render churn). Review finding: a single always-on right
+  // fade dimmed the last tab once scrolled fully right.
   const tabsRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = tabsRef.current
     if (!el) return
-    const check = () => el.classList.toggle('overflowing', el.scrollWidth > el.clientWidth)
+    const check = () => {
+      const max = el.scrollWidth - el.clientWidth
+      el.classList.toggle('overflowing', max > 0)
+      el.classList.toggle('fade-l', el.scrollLeft > 1)
+      el.classList.toggle('fade-r', el.scrollLeft < max - 1)
+    }
     check()
-    const ro = new ResizeObserver(check)
+    const ro = new ResizeObserver(() => {
+      check()
+      // a resize can push the active tab out of view (S-66)
+      el.querySelector('.tab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    })
     ro.observe(el)
-    return () => ro.disconnect()
+    el.addEventListener('scroll', check, { passive: true })
+    return () => { ro.disconnect(); el.removeEventListener('scroll', check) }
   }, [stage.tabs])
   // S-66: the active tab stays in view when focus moves
   useEffect(() => {
-    document.querySelector('.tab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    tabsRef.current?.querySelector('.tab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
   }, [stage.activeTab])
 
   // S-67: strip-internal drag reorder — an insertion caret at the pointer-x
@@ -477,7 +489,7 @@ export default function App() {
         <div className="dead-card">
           <p>This <b>{t.spawnKind}</b> session in <span className="mono">{t.cwd}</span> died with the server.</p>
           <p className="dim">Nothing re-runs without your say-so.</p>
-          <button className="btn btn-primary" onClick={() => respawn(t)}>▶ Respawn {t.spawnKind}</button>
+          <button className="btn btn-primary" onClick={() => respawn(t)}><Icon name="play" size={12} /> Respawn {t.spawnKind}</button>
         </div>
       </div>
     )
@@ -519,7 +531,12 @@ export default function App() {
           {/* S-69: tabs are divs, not buttons — the close control inside is a
               real <button> and nested buttons are invalid HTML. Keyboard
               parity: tabindex + Enter/Space activation. */}
-          <div className="tabs" role="tablist" aria-label="Open tabs" ref={tabsRef}>
+          <div className="tabs" role="tablist" aria-label="Open tabs" ref={tabsRef}
+            onDragLeave={e => {
+              // the caret must not linger when the drag exits the strip
+              // (review finding); moves between tabs stay inside currentTarget
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropMark(null)
+            }}>
             <div role="tab" tabIndex={0} aria-selected={stage.activeTab === OVERVIEW}
               className={`tab${stage.activeTab === OVERVIEW ? ' on' : ''}`}
               onClick={() => focusTab(OVERVIEW)}
@@ -544,6 +561,9 @@ export default function App() {
                     // native Enter/Space activation through (review finding)
                     if (e.target !== e.currentTarget) return
                     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); focusTab(t.id) }
+                    // APG tabs: Delete closes — the keyboard path that doesn't
+                    // depend on AT exposing the nested button (review finding)
+                    if (e.key === 'Delete') { e.preventDefault(); closeTab(t.id) }
                   }}
                   onAuxClick={e => { if (e.button === 1) closeTab(t.id) }}>
                   {st && <StatusDot status={st} />}
@@ -588,7 +608,7 @@ export default function App() {
           </div>
 
           <div className="statusbar">
-            <span className="ok">● {live} session{live === 1 ? '' : 's'}</span>
+            <span className="ok"><span className="dot" data-status="running" /> {live} session{live === 1 ? '' : 's'}</span>
             {waiting > 0 && <span className="warn">{waiting} waiting</span>}
             {rightTabs.length > 0 && <span>split · 2 panes</span>}
             <span className="right">Ctrl+K · theme: {themeName.toLowerCase()}</span>

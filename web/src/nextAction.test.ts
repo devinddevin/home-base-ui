@@ -25,7 +25,7 @@ describe('S-4: next-action mapping per detected phase', () => {
 
   it('S-21: untracked → scaffold link with an honest button, launching Claude', () => {
     expect(nextActionFor('untracked', null)).toMatchObject({
-      label: 'Scaffold specs/', button: '▶ Scaffold with Claude', kind: 'claude',
+      label: 'Scaffold specs/', button: 'Scaffold with Claude', kind: 'claude',
     })
   })
 })

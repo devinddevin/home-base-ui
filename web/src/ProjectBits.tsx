@@ -11,7 +11,7 @@ export const phaseIndex = (phase: Phase) =>
 /** Shared between the sidebar tree and the Overview cards. */
 export const ProjectMeta = ({ p }: { p: ProjectInfo }) => (
   <>
-    {p.branch ?? 'no git'}{p.dirty ? ' ●' : ''}{p.ahead ? ` · ${p.ahead}↑` : ''}
+    {p.branch ?? 'no git'}{p.dirty && <> <span className="dot" data-status="dirty" /></>}{p.ahead ? ` · ${p.ahead}↑` : ''}
   </>
 )
 

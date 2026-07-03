@@ -33,7 +33,7 @@ function NewProjectCard({ open, onToggle, onSubmit }: {
       </select>
       <div className="row">
         <button className="btn btn-primary" disabled={!valid} onClick={() => { onSubmit(name, stack); onToggle(false) }}>
-          ▶ Scaffold
+          <Icon name="play" size={12} /> Scaffold
         </button>
         <button className="btn btn-ghost" onClick={() => onToggle(false)}>cancel</button>
       </div>
