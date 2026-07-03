@@ -111,24 +111,24 @@
 ### Session lifecycle & attention (T-18)
 - **S-70** — `DELETE /api/sessions/:id` sends SIGHUP (SIGKILL after 3 s if still
   alive), removes the session from the registry and listings, and notifies
-  attached clients; unknown id → 404. (planned: T-18)
+  attached clients; unknown id → 404.
 - **S-71** — Session tabs and tree rows offer Kill, Restart (same kind/cwd),
   Rename, and Clear buffer; the tab ✕ is labeled as detach ("session keeps
-  running"). (planned: T-18)
+  running").
 - **S-72** — Session labels use product names (Terminal, Claude Code, Task) —
   never raw spawn kinds; a manual rename wins for that session's lifetime.
-  (planned: T-18)
+
 - **S-73** — An OSC 0/2 title set by the running program becomes the tab/tree
   label (unless renamed); OSC 7 updates the session's tracked cwd.
-  (planned: T-18)
+
 - **S-74** — A non-visible session that produces output shows an activity
-  indicator distinct from its status glyph until viewed. (planned: T-18)
+  indicator distinct from its status glyph until viewed.
 - **S-75** — While any session waits, `document.title` carries the waiting count
   and marker; the status-bar waiting control is clickable and cycles focus
-  through waiting sessions. (planned: T-18)
+  through waiting sessions.
 - **S-76** — Web notifications are tagged per session (no duplicates across
   reloads), coalesce when several sessions wait, and clicking one focuses the
-  app on that session. (planned: T-18)
+  app on that session.
 
 ### Terminal depth (T-19)
 - **S-77** — Ctrl+Shift+F opens find-in-terminal for the focused pane with match

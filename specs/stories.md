@@ -226,7 +226,11 @@
     ✕ tooltip "Detach (session keeps running)"; Terminal/Claude Code/Task
     labels (answers the original "just says bash" complaint); activity dot;
     pulsing waiting dot; clickable "needs you" status-bar jump (Alt+J);
-    tagged + coalesced + click-through notifications.
+    tagged + coalesced + click-through notifications. Review lines drawn:
+    S-75's title "marker" is the favicon badge (title carries the count);
+    the menu covers exited sessions too (Kill drops, Restart revives);
+    Restart reuses the OSC-7-tracked cwd ("tracked cwd" is the live one);
+    coalescing dismisses earlier per-session notifications.
 - [ ] **T-19 — Terminal depth** (L)
   - Covers: S-77, S-78, S-79, S-80, S-81, S-82
   - Verified by: search e2e (seed scrollback, count matches, navigate); link +

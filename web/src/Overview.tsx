@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { PHASES, PROJECT_NAME_RE, STACKS, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
 import { phaseIndex, ProjectActions, ProjectMeta } from './ProjectBits.js'
-import { titleFor } from './format.js'
+import { labelFor } from './format.js'
 import { Icon } from './icons.js'
 import { Chip } from './ui.js'
 
@@ -66,7 +66,7 @@ export default function Overview({
       {waiting.map(s => (
         <div key={s.id} className="ov-needs" data-session-id={s.id}>
           <Chip tone="warn">NEEDS YOU</Chip>
-          <span className="msg">{titleFor(s.kind, s.cwd)} is waiting for input</span>
+          <span className="msg">{labelFor(s)} is waiting for input</span>
           <button className="btn jump" onClick={() => onOpenSession(s.id)}>Jump in →</button>
         </div>
       ))}

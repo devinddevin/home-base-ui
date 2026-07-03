@@ -68,6 +68,29 @@ export async function putPrefs(doc: PrefsDoc): Promise<void> {
 export const spawnSession = (kind: SpawnKind, cwd?: string) =>
   postJson<SessionInfo>('/api/sessions', { kind, cwd })
 
+const sessionUrl = (id: string) => `/api/sessions/${encodeURIComponent(id)}`
+
+// S-70: kill — SIGHUP now, SIGKILL if it lingers; the session leaves the
+// registry immediately. 404 (already gone) is success for the caller.
+export async function killSession(id: string): Promise<void> {
+  const res = await fetch(sessionUrl(id), { method: 'DELETE' })
+  if (!res.ok && res.status !== 404) throw new Error(`kill: ${res.status}`)
+}
+
+// S-72: manual rename ('' clears it)
+export async function renameSession(id: string, name: string): Promise<void> {
+  const res = await fetch(sessionUrl(id), {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+  if (!res.ok) throw new Error(`rename: ${res.status}`)
+}
+
+// S-71: clear the server-side scrollback (attached terminals reset via ws)
+export const clearSession = (id: string) =>
+  postJson<{ ok: true }>(`${sessionUrl(id)}/clear`, {})
+
 // S-16: scaffold sessions carry name+stack instead of cwd
 export const scaffoldProject = (name: string, stack: string) =>
   postJson<SessionInfo>('/api/sessions', { kind: 'scaffold', name, stack })

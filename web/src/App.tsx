@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type DragEvent } from 'react'
 import {
-  getGhStatus, getPrefs, getProjects, getSessions, getThemes, putPrefs, runTask, scaffoldProject, spawnSession,
+  clearSession, getGhStatus, getPrefs, getProjects, getSessions, getThemes, killSession, putPrefs,
+  renameSession, runTask, scaffoldProject, spawnSession,
   type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor, type TaskRef, type Theme,
 } from './api.js'
 import Appearance from './Appearance.js'
+import { hasActivity, nextWaiting } from './attention.js'
 import { Icon } from './icons.js'
 import ModalHost, { type OverlayId } from './ModalHost.js'
+import SessionMenu from './SessionMenu.js'
 import { applyTheme, DEFAULT_THEME, PRESETS, resolveInitialTheme, themeIdOf } from './theme.js'
 import { buildActions, contributeActions } from './actions.js'
-import { basename, titleFor } from './format.js'
+import { labelFor, productName, titleFor } from './format.js'
 import { reconcileLayout, restoreProjectTabs, sanitizeLayout, serializeLayout, type RestoredTab } from './layout.js'
 import { browserNotifyDeps, createNotifier } from './notify.js'
 import Overview from './Overview.js'
@@ -17,7 +20,7 @@ import Preview from './Preview.js'
 import { projectTabId } from './ProjectBits.js'
 import ProjectHome from './ProjectHome.js'
 import { createSessionStore } from './sessionStore.js'
-import SessionTree, { StatusDot } from './SessionTree.js'
+import SessionTree, { ActivityDot, StatusDot } from './SessionTree.js'
 import { initialStage, OVERVIEW, stageReducer, type Tab } from './stage.js'
 import TerminalView from './TerminalView.js'
 
@@ -30,9 +33,11 @@ export const togglePalette = (open: OverlayId | null): OverlayId | null =>
   open === 'palette' ? null : 'palette'
 
 // S-69: titles stay text-only (the palette and format.ts reuse them); the
-// kind glyph is an <Icon> the tab row adds, not part of the title string
+// kind glyph is an <Icon> the tab row adds, not part of the title string.
+// S-72/S-73: the stored title is only the creation-time fallback — live
+// session tabs re-derive their label from the store on every render.
 const sessionTab = (s: SessionInfo): Tab =>
-  ({ kind: 'session', id: s.id, title: titleFor(s.kind, s.cwd) })
+  ({ kind: 'session', id: s.id, title: labelFor(s) })
 const projectTab = (p: { name: string; root: ProjectInfo['root']; path: string }): Tab =>
   ({ kind: 'project', id: projectTabId(p.path), name: p.name, root: p.root, path: p.path, title: p.name })
 const previewTab = (p: { name: string; root: ProjectInfo['root']; path: string; file: string }): Tab => ({
@@ -84,16 +89,22 @@ export default function App() {
       return s ? sessionTab(s) : { kind: 'session', id: rt.id, title: rt.id }
     }
     const id = `ph:${placeholderSeq.current++}`
-    return { kind: 'placeholder', id, title: `${rt.spawnKind} · ${basename(rt.cwd)}`, spawnKind: rt.spawnKind, cwd: rt.cwd, task: rt.task }
+    return { kind: 'placeholder', id, title: titleFor(rt.spawnKind, rt.cwd), spawnKind: rt.spawnKind, cwd: rt.cwd, task: rt.task }
   }
 
-  // S-10: Ctrl+K anywhere — capture phase so a focused terminal can't eat it
+  // S-10: Ctrl+K anywhere — capture phase so a focused terminal can't eat it.
+  // S-75: Alt+J cycles focus through the sessions that are waiting for you.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         e.stopPropagation()
         setOverlay(togglePalette) // S-63: replaces any other open overlay
+      }
+      if (e.altKey && e.key.toLowerCase() === 'j') {
+        e.preventDefault()
+        e.stopPropagation()
+        jumpToWaitingRef.current()
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -102,9 +113,18 @@ export default function App() {
 
   // S-5: one SSE subscription mirrors session status into the tree — no polling.
   // S-8/S-23: the same stream drives notifications, app badge, and tab title.
+  // S-76: clicking a notification lands on that session — through a ref, since
+  // openSession closes over state defined below.
+  const openSessionRef = useRef<(id: string) => void>(() => {})
+  const jumpToWaitingRef = useRef<() => void>(() => {})
   const store = useMemo(() => createSessionStore(), [])
-  const notifier = useMemo(() => createNotifier(browserNotifyDeps()), [])
+  const notifier = useMemo(
+    () => createNotifier(browserNotifyDeps(), id => openSessionRef.current(id)),
+    [],
+  )
   const [sessions, setSessions] = useState<SessionInfo[]>([])
+  const sessionsRef = useRef<SessionInfo[]>([])
+  sessionsRef.current = sessions
   useEffect(() => {
     const unsub = store.subscribe(() => {
       const list = store.sessions()
@@ -224,8 +244,15 @@ export default function App() {
 
   const focusTab = (id: string) => dispatch({ type: 'focus', id })
   const openSession = (id: string) => {
-    const s = sessions.find(x => x.id === id)
+    // ref-based: notification clicks and Alt+J run outside the render closure
+    const s = sessionsRef.current.find(x => x.id === id)
     dispatch({ type: 'open', tab: s ? sessionTab(s) : { kind: 'session', id, title: id } })
+  }
+  openSessionRef.current = openSession
+  // S-75: cycle focus through waiting sessions (statusbar click and Alt+J)
+  jumpToWaitingRef.current = () => {
+    const next = nextWaiting(sessionsRef.current, stageRef.current.activeTab)
+    if (next) openSession(next.id)
   }
   // S-4: clicking a project opens its homepage as a tab.
   // S-11: revisiting it also reopens the project's saved sub-arrangement.
@@ -307,6 +334,65 @@ export default function App() {
   const closeTab = (id: string) => dispatch({ type: 'close', id })
   const splitRight = (id: string) => dispatch({ type: 'splitRight', id })
   const unsplit = (id: string) => dispatch({ type: 'unsplit', id })
+
+  // S-71: the session context menu (tabs + tree rows) — rides the one
+  // overlay slot, so S-63's no-stacking invariant covers it too.
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const openSessionMenu = (id: string, x: number, y: number) => {
+    setMenu({ id, x, y })
+    setOverlay('session-menu')
+  }
+  // every menu action shares the same shell: close the overlay, run, surface
+  // failures in the error slot (review finding: 4× copy of this shape)
+  const menuAction = (fn: () => Promise<void>) => {
+    setOverlay(null)
+    fn().catch(e => setError(String(e)))
+  }
+  // S-70: kill = the session is gone for good — the tab goes with it
+  const killFromMenu = (id: string) => menuAction(async () => {
+    await killSession(id)
+    closeTab(id)
+  })
+  // S-71: restart = kill, then a fresh session of the same kind in the same
+  // cwd takes over the tab (tasks re-run through the tasks API, like S-7)
+  const restartFromMenu = (id: string) => menuAction(async () => {
+    const meta = sessionMeta.current.get(id)
+    if (!meta) return
+    await killSession(id)
+    try {
+      const s = meta.task
+        ? await runTask(meta.task.name, meta.task.root, meta.task.taskId)
+        : await spawnSession(meta.kind, meta.cwd)
+      rememberSessions([s])
+      if (meta.task) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: meta.task })
+      dispatch({ type: 'replace', oldId: id, tab: sessionTab(s) })
+    } catch (e) {
+      closeTab(id) // the kill landed — don't leave a tab on a dead session
+      throw e
+    }
+  })
+  // the SSE echo repaints every label / attached terminals reset via ws frame
+  const renameFromMenu = (id: string, name: string) => menuAction(() => renameSession(id, name))
+  const clearFromMenu = (id: string) => menuAction(async () => { await clearSession(id) })
+  // the menu targets a live registry entry — if the session vanishes while
+  // the menu is up (kill elsewhere, retention sweep), close it rather than
+  // leave an empty modal shell (review finding)
+  useEffect(() => {
+    if (overlay === 'session-menu' && menu && !sessions.some(s => s.id === menu.id)) setOverlay(null)
+  }, [overlay, menu, sessions])
+
+  // S-74: activity = output newer than the last time the session was on
+  // screen. Visible sessions are continuously "seen"; the indicator can only
+  // accrue while a session is hidden and clears the moment it shows.
+  const seenAt = useRef(new Map<string, number>())
+  const visibleIds = [stage.activeLeft, stage.activeRight].filter((x): x is string => x !== null)
+  useEffect(() => {
+    for (const id of visibleIds) seenAt.current.set(id, Date.now())
+  }, [sessions, stage.activeLeft, stage.activeRight])
+  const activityFor = (id: string): boolean => {
+    const s = sessions.find(x => x.id === id)
+    return s ? hasActivity(s, seenAt.current.get(id), visibleIds.includes(id)) : false
+  }
 
   // S-10/S-11: split actions live in the palette via the action registry.
   // Registered once; the target resolves through stageRef at BUILD and RUN
@@ -457,7 +543,6 @@ export default function App() {
     if (id) splitRight(id)
   }
 
-  const statusOf = (id: string) => sessions.find(s => s.id === id)?.status
   const waiting = sessions.filter(s => s.status === 'waiting').length
   const live = sessions.filter(s => s.status !== 'exited').length
   const leftTabs = stage.tabs.filter(t => !stage.rightIds.includes(t.id))
@@ -487,9 +572,9 @@ export default function App() {
     return (
       <div key={t.id} className="dead-host" hidden={t.id !== shownId} data-placeholder={t.id}>
         <div className="dead-card">
-          <p>This <b>{t.spawnKind}</b> session in <span className="mono">{t.cwd}</span> died with the server.</p>
+          <p>This <b>{productName(t.spawnKind)}</b> session in <span className="mono">{t.cwd}</span> died with the server.</p>
           <p className="dim">Nothing re-runs without your say-so.</p>
-          <button className="btn btn-primary" onClick={() => respawn(t)}><Icon name="play" size={12} /> Respawn {t.spawnKind}</button>
+          <button className="btn btn-primary" onClick={() => respawn(t)}><Icon name="play" size={12} /> Respawn {productName(t.spawnKind)}</button>
         </div>
       </div>
     )
@@ -522,9 +607,11 @@ export default function App() {
           projects={projects}
           error={error}
           activeTab={stage.activeTab}
+          activityFor={activityFor}
           onOpenSession={openSession}
           onOpenProject={openProject}
           onSpawn={spawn}
+          onSessionMenu={openSessionMenu}
         />
 
         <main className="stage">
@@ -544,7 +631,11 @@ export default function App() {
               <Icon name="home" /> Overview
             </div>
             {stage.tabs.map(t => {
-              const st = t.kind === 'session' ? statusOf(t.id) : undefined
+              const session = t.kind === 'session' ? sessions.find(s => s.id === t.id) : undefined
+              const st = session?.status
+              // S-72/S-73: live sessions re-derive their label every render —
+              // renames and OSC titles land without touching stage state
+              const label = session ? labelFor(session) : t.title
               const mark = dropMark?.id === t.id ? (dropMark.after ? ' drop-after' : ' drop-before') : ''
               return (
                 <div key={t.id} role="tab" tabIndex={0} aria-selected={t.id === stage.activeTab}
@@ -556,6 +647,13 @@ export default function App() {
                   onDragOver={e => onTabDragOver(e, t.id)}
                   onDrop={e => onTabDrop(e, t.id)}
                   onClick={() => focusTab(t.id)}
+                  onContextMenu={session ? e => {
+                    // S-71: lifecycle menu — exited sessions too (Kill drops
+                    // them from the registry, Restart revives; same as the
+                    // tree rows — review finding on the inconsistency)
+                    e.preventDefault()
+                    openSessionMenu(t.id, e.clientX, e.clientY)
+                  } : undefined}
                   onKeyDown={e => {
                     // keydown on the nested close button bubbles here — let its
                     // native Enter/Space activation through (review finding)
@@ -577,8 +675,13 @@ export default function App() {
                   {t.kind === 'placeholder' && <span className="dot" data-status="exited" />}
                   {t.kind === 'project' && <Icon name="home" />}
                   {t.kind === 'preview' && <Icon name="file-text" />}
-                  {t.title}
-                  <button className="x" aria-label={`Close ${t.title}`}
+                  {label}
+                  {t.kind === 'session' && activityFor(t.id) && <ActivityDot />}
+                  {/* S-71: for a live session the ✕ detaches — the session
+                      keeps running (S-6); everything else just closes */}
+                  <button className="x"
+                    aria-label={session && st !== 'exited' ? `Detach ${label}` : `Close ${label}`}
+                    title={session && st !== 'exited' ? 'Detach (session keeps running)' : undefined}
                     onClick={e => { e.stopPropagation(); closeTab(t.id) }}>
                     <Icon name="x" size={12} />
                   </button>
@@ -616,7 +719,13 @@ export default function App() {
 
           <div className="statusbar">
             <span className="ok"><span className="dot" data-status="running" /> {live} session{live === 1 ? '' : 's'}</span>
-            {waiting > 0 && <span className="warn">{waiting} waiting</span>}
+            {waiting > 0 && (
+              // S-75: clickable — cycles focus through the waiting sessions
+              <button className="warn needs-you" title="Jump to waiting session (Alt+J)"
+                onClick={() => jumpToWaitingRef.current()}>
+                <span className="dot" data-status="waiting" /> {waiting} waiting
+              </button>
+            )}
             {rightTabs.length > 0 && <span>split · 2 panes</span>}
             <span className="right">Ctrl+K · theme: {themeName.toLowerCase()}</span>
           </div>
@@ -627,7 +736,9 @@ export default function App() {
         <ModalHost
           open={overlay}
           onClose={() => setOverlay(null)}
-          label={overlay === 'appearance' ? 'Appearance' : 'Command palette'}
+          label={overlay === 'appearance' ? 'Appearance'
+            : overlay === 'session-menu' ? 'Session menu'
+            : 'Command palette'}
         >
           {overlay === 'appearance' && (
             <Appearance
@@ -649,6 +760,20 @@ export default function App() {
               onClose={() => setOverlay(null)}
             />
           )}
+          {overlay === 'session-menu' && menu && (() => {
+            const s = sessions.find(x => x.id === menu.id)
+            if (!s) return null // killed under the open menu — nothing to act on
+            return (
+              <SessionMenu
+                session={s}
+                pos={menu}
+                onKill={() => killFromMenu(menu.id)}
+                onRestart={() => restartFromMenu(menu.id)}
+                onRename={name => renameFromMenu(menu.id, name)}
+                onClear={() => clearFromMenu(menu.id)}
+              />
+            )
+          })()}
         </ModalHost>
       </div>
     </div>

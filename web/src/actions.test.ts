@@ -32,7 +32,7 @@ describe('S-10: buildActions composes the palette entries', () => {
 
   it('S-10: live sessions are jump targets; exited ones are not listed', () => {
     const titles = buildActions(deps()).map(a => a.title)
-    expect(titles.some(t => t.includes('claude · alpha'))).toBe(true)
+    expect(titles.some(t => t.includes('Claude Code · alpha'))).toBe(true)
     expect(buildActions(deps()).some(a => a.id === 'session:dead')).toBe(false)
   })
 

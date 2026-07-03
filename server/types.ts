@@ -58,6 +58,12 @@ export interface SessionInfo {
   kind: SpawnKind
   cwd: string
   status: SessionStatus
+  /** S-73: OSC 0/2 title the running program set (null until it does) */
+  title?: string | null
+  /** S-72: manual rename — wins over everything for the session's lifetime */
+  name?: string | null
+  /** S-74: last pty output, ms epoch, broadcast throttled (null = never) */
+  lastOutputAt?: number | null
 }
 
 export type ArtifactState = 'filled' | 'template' | 'missing'

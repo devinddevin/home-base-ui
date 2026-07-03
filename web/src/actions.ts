@@ -1,5 +1,5 @@
 import type { ProjectInfo, SessionInfo, SpawnKind } from './api.js'
-import { titleFor } from './format.js'
+import { labelFor } from './format.js'
 
 /** S-10: one palette entry — Enter runs it. */
 export interface PaletteAction {
@@ -45,7 +45,7 @@ export function buildActions(d: ActionDeps): PaletteAction[] {
     if (s.status === 'exited') continue
     acts.push({
       id: `session:${s.id}`,
-      title: `jump to ${titleFor(s.kind, s.cwd)}`,
+      title: `jump to ${labelFor(s)}`,
       hint: s.status,
       run: () => d.onOpenSession(s.id),
     })
