@@ -54,6 +54,8 @@ export default function Palette({ actions, onClose }: Props) {
           >
             <span>{a.title}</span>
             {a.hint && <span className="hint">{a.hint}</span>}
+            {/* S-81: rows advertise their key binding */}
+            {a.binding && <kbd className="bind">{a.binding}</kbd>}
           </div>
         ))}
         {visible.length === 0 && <div className="pal-item hint">no matches</div>}

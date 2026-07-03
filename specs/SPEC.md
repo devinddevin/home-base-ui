@@ -133,20 +133,20 @@
 ### Terminal depth (T-19)
 - **S-77** — Ctrl+Shift+F opens find-in-terminal for the focused pane with match
   count and Enter/Shift+Enter navigation; Escape closes it and refocuses the
-  terminal. (planned: T-19)
+  terminal.
 - **S-78** — URLs in terminal output are Ctrl+clickable; Ctrl+Shift+C copies the
   selection, Ctrl+Shift+V pastes; copy-on-select is a persisted Appearance
-  toggle. (planned: T-19)
+  toggle.
 - **S-79** — When scrolled up and new output arrives, a jump-to-bottom
   affordance with the new-line count appears; clicking it or typing snaps to the
-  bottom. (planned: T-19)
+  bottom.
 - **S-80** — The split divider drags to resize; the ratio persists in the saved
-  layout and restores. (planned: T-19)
+  layout and restores.
 - **S-81** — Alt+1…9 / Alt+←→ / Alt+W / Alt+0 (tab N / prev-next / close /
   Overview) work while a terminal is focused; palette rows show the binding for
-  actions that have one. (planned: T-19)
+  actions that have one.
 - **S-82** — A hidden pane never sends a resize to its pty; on re-show the
-  terminal refits to correct cols/rows. (planned: T-19)
+  terminal refits to correct cols/rows.
 
 ### States, errors, first-run (T-20)
 - **S-83** — Spawn, respawn, scaffold, and task-run failures surface as

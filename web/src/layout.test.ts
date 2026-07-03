@@ -204,3 +204,14 @@ describe('S-11/S-7: restoreProjectTabs — revisiting a project restores its arr
     ])
   })
 })
+
+describe('S-80: the split ratio persists in the saved layout', () => {
+  it('S-80: a stored ratio survives sanitize; junk and out-of-range clamp', () => {
+    const base = { tabs: [], right: [], active: null }
+    expect(sanitizeLayout({ ...base, splitRatio: 0.35 })?.splitRatio).toBe(0.35)
+    expect(sanitizeLayout({ ...base, splitRatio: 0.05 })?.splitRatio).toBe(0.2)
+    expect(sanitizeLayout({ ...base, splitRatio: 7 })?.splitRatio).toBe(0.8)
+    expect(sanitizeLayout({ ...base, splitRatio: 'wide' })?.splitRatio).toBeUndefined()
+    expect(sanitizeLayout(base)?.splitRatio).toBeUndefined()
+  })
+})

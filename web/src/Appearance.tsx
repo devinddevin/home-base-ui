@@ -9,11 +9,14 @@ import { Icon } from './icons.js'
 import { PRESETS, themeIdOf } from './theme.js'
 import { Chip } from './ui.js'
 
-export default function Appearance({ custom, onThemes, activeId, onPick }: {
+export default function Appearance({ custom, onThemes, activeId, onPick, copyOnSelect, onCopyOnSelect }: {
   custom: Theme[]
   onThemes: (list: Theme[]) => void
   activeId: string
   onPick: (t: Theme, id: string) => void
+  /** S-78: terminal copy-on-select — persisted with the other appearance prefs. */
+  copyOnSelect: boolean
+  onCopyOnSelect: (on: boolean) => void
 }) {
   useEffect(() => { getThemes().then(r => onThemes(r.custom)).catch(() => {}) }, [])
 
@@ -45,6 +48,15 @@ export default function Appearance({ custom, onThemes, activeId, onPick }: {
         {custom.map(c => row(c, true))}
         {custom.length === 0 && <div className="ap-note">no custom themes found</div>}
       </div>
+      {/* S-78: terminal behavior that belongs with appearance prefs */}
+      <label className="ap-toggle">
+        <input
+          type="checkbox"
+          checked={copyOnSelect}
+          onChange={e => onCopyOnSelect(e.target.checked)}
+        />
+        Copy terminal selection to clipboard automatically
+      </label>
     </div>
   )
 }

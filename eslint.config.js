@@ -11,6 +11,19 @@ export default ts.config(
     rules: { 'no-empty': ['error', { allowEmptyCatch: true }] },
   },
   {
+    // e2e drives Node (fetch/timers) AND browser code inside page.evaluate
+    files: ['e2e/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        process: 'readonly', console: 'readonly', fetch: 'readonly',
+        setTimeout: 'readonly', clearTimeout: 'readonly', URL: 'readonly',
+        requestAnimationFrame: 'readonly', navigator: 'readonly',
+        localStorage: 'readonly', document: 'readonly', window: 'readonly',
+      },
+    },
+    rules: { 'no-empty': ['error', { allowEmptyCatch: true }] },
+  },
+  {
     files: ['server/**/*.ts'],
     ignores: ['server/prefs.ts', 'server/**/*.test.ts'],
     rules: {
