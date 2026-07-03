@@ -185,7 +185,9 @@
     proves elevation tiers derive for presets + a synthetic custom theme;
     keyboard-vs-mouse focus e2e screenshot.
   - Depends on: none (lands first — every later diff sits on its tokens)
-  - Notes: 5-step type scale (10/11/12/13/15 + 18 hero), radii 6/10 + pill on a
+  - Notes: 5-step type scale landed as 10/11/12/13/18 (the planned 15px middle
+    step was cut in review — above 13px, hierarchy is carried by weight/color;
+    md-preview h2/h3 share --fs-3 and differ by weight), radii 6/10 + pill on a
     calc from `--radius`, 4px spacing grid, surface-0…3 derived in theme.ts,
     one chip component (`data-tone`), three button classes, single
     `:focus-visible`. Sidebar rows lose boxes (transparent + accent bar).

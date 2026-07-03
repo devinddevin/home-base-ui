@@ -139,7 +139,7 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
   const { project: p, artifacts, ci, issues, commits } = home
   const at = phaseIndex(p.phase)
   const action = nextActionFor(p.phase, artifacts?.nextStory ?? null)
-  const ciChip = ci ? CI_CHIP[ci] : { text: 'CI —', tone: 'neutral' as ChipTone }
+  const ciChip: { text: string; tone: ChipTone } = ci ? CI_CHIP[ci] : { text: 'CI —', tone: 'neutral' }
 
   return (
     <div className="ph-wrap" data-phase={p.phase}>

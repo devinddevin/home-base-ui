@@ -26,11 +26,27 @@ describe('S-60: token scales', () => {
     }
   })
 
-  it('S-60: the five --fs steps are declared once, on :root', () => {
+  it('S-60: the five --fs steps are declared once, on :root — and nowhere else', () => {
     const root = blocks.find(b => b.selector === ':root')
     expect(root).toBeDefined()
     for (const [tok, px] of [['--fs-0', '10px'], ['--fs-1', '11px'], ['--fs-2', '12px'], ['--fs-3', '13px'], ['--fs-4', '18px']]) {
       expect(root!.body, tok).toContain(`${tok}: ${px}`)
+    }
+    for (const b of blocks) {
+      if (b.selector === ':root') continue
+      expect(b.body, `${b.selector} redeclares an --fs token`).not.toMatch(/--fs-\d\s*:/)
+    }
+  })
+
+  it('S-60: no shorthand/longhand escape hatches (font:, corner radii, rem/em spacing)', () => {
+    // `font: inherit` (form-control reset) carries the parent's token — fine;
+    // any other font: shorthand smuggles a size past the --fs audit.
+    expect(decls('font').filter(d => d.value !== 'inherit'), 'font: shorthand hides a size from the audit').toEqual([])
+    expect(decls('border-(?:top|bottom)-(?:left|right)-radius'), 'corner radius longhands').toEqual([])
+    for (const prop of ['padding', 'margin', 'gap']) {
+      for (const d of decls(`(?:${prop}|${prop}-[a-z-]+)`)) {
+        expect(d.value, `${d.selector} { ${d.value} } — rem/em off the px grid`).not.toMatch(/\d(?:rem|em)\b/)
+      }
     }
   })
 
@@ -44,7 +60,7 @@ describe('S-60: token scales', () => {
   it('S-60: padding/margin/gap px values sit on the 4px grid (2px half-step)', () => {
     const GRID = new Set([0, 2, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48])
     for (const prop of ['padding', 'margin', 'gap']) {
-      for (const d of decls(`(?:${prop}|${prop}-(?:top|right|bottom|left|inline|block))`)) {
+      for (const d of decls(`(?:${prop}|${prop}-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)`)) {
         for (const m of d.value.matchAll(/(-?\d+(?:\.\d+)?)px/g)) {
           const n = Math.abs(Number(m[1]))
           expect(GRID.has(n), `${d.selector} { ${d.value} } — ${n}px off-grid`).toBe(true)
@@ -62,7 +78,7 @@ describe('S-62: one focus treatment', () => {
   })
 
   it('S-62: no other rule sets an outline (selection states use border/box-shadow)', () => {
-    for (const d of decls('outline')) {
+    for (const d of decls('outline(?:-(?:style|width|color|offset))?')) {
       expect(d.selector, `${d.selector} { outline: ${d.value} }`).toMatch(/^:focus-visible$|^:focus:not\(:focus-visible\)$/)
     }
   })

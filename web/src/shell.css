@@ -11,7 +11,7 @@
   --bg1: #1a1f2b;        /* cards */
   --bg-item: #181d29;    /* tree entries */
   --bg-chrome: #11141a;  /* activity bar / titlebar */
-  --bg-side: #141822;    /* sidebar, tab strip */
+  --surface-0: #141822;  /* sidebar, tab strip (chrome tier) */
   --bg-status: #10131a;
   --border: #232834;
   --border-card: #242c3e;
@@ -53,7 +53,6 @@
   --scrim: rgba(0, 0, 0, 0.55);
   --term-bg: #12151c;
   /* S-61 elevation tiers — static midnight values of deriveVars' output */
-  --surface-0: #14171d;
   --surface-2: #202530;
   --surface-3: #282c38;
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.18);
@@ -130,7 +129,7 @@
 .act .spacer { margin-top: auto; }
 
 /* sidebar */
-.side { width: 220px; background: var(--bg-side); border-right: 1px solid var(--border);
+.side { width: 220px; background: var(--surface-0); border-right: 1px solid var(--border);
   padding: 12px; overflow-y: auto; }
 .side .lbl { font-size: var(--fs-0); font-weight: 600; letter-spacing: .12em; color: var(--dimmer);
   text-transform: uppercase; margin: 4px 4px 8px; }
@@ -155,7 +154,7 @@
 
 /* stage */
 .stage { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg0); }
-.tabs { display: flex; background: var(--bg-side); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tabs { display: flex; background: var(--surface-0); border-bottom: 1px solid var(--border); overflow-x: auto; }
 .tab { padding: 8px 12px; border-right: 1px solid var(--border); color: var(--dim);
   display: flex; gap: 8px; align-items: center; cursor: pointer; font-size: var(--fs-2);
   background: none; border-top: none; border-bottom: none; border-left: none; font: inherit;
@@ -265,7 +264,9 @@
   background: var(--bg0); }
 .md-body { max-width: 760px; font-size: var(--fs-3); line-height: 1.65; color: var(--text); }
 .md-body h1, .md-body h2, .md-body h3 { color: var(--bright); margin: 20px 0 8px; }
-.md-body h1 { font-size: var(--fs-4); } .md-body h2 { font-size: var(--fs-3); } .md-body h3 { font-size: var(--fs-3); }
+.md-body h1 { font-size: var(--fs-4); }
+.md-body h2 { font-size: var(--fs-3); font-weight: 700; }
+.md-body h3 { font-size: var(--fs-3); font-weight: 600; color: var(--text); }
 .md-body code { background: var(--bg-item); border: 1px solid var(--border);
   border-radius: var(--r-xs); padding: 0 4px; font-size: var(--fs-2);
   font-family: var(--font-mono); }
