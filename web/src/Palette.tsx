@@ -12,18 +12,21 @@ const VISIBLE = 12
 /** S-10: Ctrl+K palette — fuzzy filter, arrows to move, Enter to run,
  * Escape to close. Entirely keyboard-drivable; mouse is a convenience. */
 export default function Palette({ actions, onClose }: Props) {
-  const [q, setQ] = useState('')
-  const [sel, setSel] = useState(0)
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => inputRef.current?.focus(), [])
-  useEffect(() => setSel(0), [q])
+  useEffect(() => setSelected(0), [query])
 
   const visible = useMemo(() => actions
-    .map(a => ({ a, s: fuzzyScore(q, a.title) }))
-    .filter(x => x.s !== null)
-    .sort((x, y) => y.s! - x.s!) // stable: ties keep registry order
+    .map(a => ({ action: a, score: fuzzyScore(query, a.title) }))
+    .filter(x => x.score !== null)
+    .sort((x, y) => y.score! - x.score!) // stable: ties keep registry order
     .slice(0, VISIBLE)
-    .map(x => x.a), [q, actions])
+    .map(x => x.action), [query, actions])
+
+  // clamp at read time — the reset effect lands a render after the list shrinks
+  const selIdx = Math.min(selected, Math.max(0, visible.length - 1))
 
   const runAndClose = (a: PaletteAction | undefined) => {
     if (!a) return
@@ -31,9 +34,9 @@ export default function Palette({ actions, onClose }: Props) {
     a.run()
   }
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, visible.length - 1)) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(s - 1, 0)) }
-    else if (e.key === 'Enter') { e.preventDefault(); runAndClose(visible[sel]) }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSelected(Math.min(selIdx + 1, visible.length - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSelected(Math.max(selIdx - 1, 0)) }
+    else if (e.key === 'Enter') { e.preventDefault(); runAndClose(visible[selIdx]) }
     else if (e.key === 'Escape') { e.preventDefault(); onClose() }
   }
 
@@ -42,13 +45,13 @@ export default function Palette({ actions, onClose }: Props) {
       <div className="pal" onClick={e => e.stopPropagation()}>
         <input
           ref={inputRef} className="pal-input" placeholder="Type to jump or act…"
-          value={q} onChange={e => setQ(e.target.value)} onKeyDown={onKey}
+          value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onKey}
         />
         <div className="pal-list">
           {visible.map((a, i) => (
             <div
-              key={a.id} className={`pal-item${i === sel ? ' on' : ''}`} data-action-id={a.id}
-              onMouseEnter={() => setSel(i)} onClick={() => runAndClose(a)}
+              key={a.id} className={`pal-item${i === selIdx ? ' on' : ''}`}
+              onMouseEnter={() => setSelected(i)} onClick={() => runAndClose(a)}
             >
               <span>{a.title}</span>
               {a.hint && <span className="hint">{a.hint}</span>}

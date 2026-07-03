@@ -1,5 +1,5 @@
 import type { ProjectInfo, SessionInfo, SpawnKind } from './api.js'
-import { titleFor } from './SessionTree.js'
+import { titleFor } from './format.js'
 
 /** S-10: one palette entry — Enter runs it. */
 export interface PaletteAction {
