@@ -100,13 +100,13 @@
 
 ### Tab & chrome mechanics (T-17)
 - **S-66** — When tabs exceed the strip width, the strip scrolls (never clips),
-  keeps the active tab in view, and fades the overflow edge. (planned: T-17)
+  keeps the active tab in view, and fades the overflow edge.
 - **S-67** — Middle-click closes a tab; dragging within the strip reorders tabs
-  and the order persists in the saved layout. (planned: T-17)
+  and the order persists in the saved layout.
 - **S-68** — Closing the focused tab focuses its left neighbor in the same pane;
-  Overview gains focus only when the pane empties. (planned: T-17)
+  Overview gains focus only when the pane empties.
 - **S-69** — Chrome glyphs render from the bundled inline-SVG icon set with
-  accessible names; no font-character icons remain. (planned: T-17)
+  accessible names; no font-character icons remain.
 
 ### Session lifecycle & attention (T-18)
 - **S-70** — `DELETE /api/sessions/:id` sends SIGHUP (SIGKILL after 3 s if still

@@ -4,6 +4,7 @@ import {
   type ArtifactState, type CiState, type Phase, type ProjectHome as Home,
   type ProjectRoot, type SessionInfo, type SpawnKind, type TaskRef, type TaskWithRun,
 } from './api.js'
+import { Icon } from './icons.js'
 import { nextActionFor } from './nextAction.js'
 import { phaseIndex, ProjectMeta } from './ProjectBits.js'
 import { Chip, type ChipTone } from './ui.js'
@@ -59,7 +60,8 @@ function TasksPanel({ name, root, active, onRun }: {
       {runError && <div className="ph-row err">{runError}</div>}
       {tasks.map(t => (
         <div key={t.id} className="ph-row" data-task-id={t.id}>
-          <button className="btn run" disabled={running} onClick={() => void run(t.id)}>▶</button>
+          <button className="btn run" disabled={running} aria-label={`Run ${t.title}`}
+            onClick={() => void run(t.id)}><Icon name="play" size={12} /></button>
           <span className="id">{t.title}</span>
           {t.lastRun && (
             <span className={`exit ${t.lastRun.exitCode === 0 ? 'ok' : 'bad'}`}>
@@ -157,7 +159,7 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
         <div className="ph-pipe">
           {PHASES.map((ph, i) => (
             <div key={ph} className={`ph-ph${i < at ? ' done' : i === at ? ' cur' : ''}`} data-ph={ph}>
-              <span className="t">{i < at ? <span className="chk">✓ </span> : i === at ? '▶ ' : ''}{ph}</span>
+              <span className="t">{i < at ? <span className="chk"><Icon name="check" size={10} /></span> : i === at ? <Icon name="play" size={10} /> : ''}{ph}</span>
               <div className="ph-art">
                 {artifactsFor(ph, home, onOpenPreview)}
               </div>
@@ -182,7 +184,9 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
         <div className="ph-cta">
           <div className="k">Next action</div>
           <div className="v">{action.label}</div>
-          <button className="btn btn-primary b" onClick={() => onSpawn(action.kind, p.path)}>{action.button}</button>
+          <button className="btn btn-primary b" onClick={() => onSpawn(action.kind, p.path)}>
+            <Icon name="play" size={12} /> {action.button}
+          </button>
           <button className="btn btn-ghost alt" onClick={() => onSpawn('bash', p.path)}>or: open terminal</button>
         </div>
         <div className="ph-col">

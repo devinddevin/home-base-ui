@@ -37,6 +37,10 @@ export type StageAction =
   | { type: 'openMany'; tabs: Tab[]; rightIds: string[] }
   | { type: 'replace'; oldId: string; tab: Tab }
   | { type: 'close'; id: string }
+  // S-67: strip-internal drag reorder — move `id` before `beforeId` (null =
+  // end). Pane membership and every active pointer stay put; the persisted
+  // layout picks the new order up from `tabs` via serializeLayout.
+  | { type: 'reorder'; id: string; beforeId: string | null }
   | { type: 'splitRight'; id: string }
   | { type: 'unsplit'; id: string }
 
@@ -93,22 +97,33 @@ export function stageReducer(s: StageState, a: StageAction): StageState {
     }
     case 'close': {
       const wasRight = s.rightIds.includes(a.id)
+      // S-68: the neighbor in the SAME pane, by pane order — the left
+      // neighbor, or the next tab when the closed one was first. Overview
+      // (or the collapsing split) takes over only when the pane empties.
+      const pane = s.tabs.filter(t => s.rightIds.includes(t.id) === wasRight).map(t => t.id)
+      const i = pane.indexOf(a.id)
+      const neighbor = pane[i - 1] ?? pane[i + 1] ?? null
       const rightIds = s.rightIds.filter(id => id !== a.id)
-      const nextRight = wasRight && s.activeRight === a.id ? rightIds.at(-1) ?? null : s.activeRight
-      const activeLeft = s.activeLeft === a.id ? OVERVIEW : s.activeLeft
-      // focus follows its pane: a focused right tab hands off to the next
-      // right tab; anything else falls back to Overview
-      const activeTab = s.activeTab === a.id
-        ? (wasRight ? nextRight ?? OVERVIEW : OVERVIEW)
-        : s.activeTab
+      const activeRight = wasRight && s.activeRight === a.id ? neighbor : s.activeRight
+      const activeLeft = !wasRight && s.activeLeft === a.id ? neighbor ?? OVERVIEW : s.activeLeft
+      const activeTab = s.activeTab === a.id ? neighbor ?? OVERVIEW : s.activeTab
       return {
         ...s,
         tabs: s.tabs.filter(t => t.id !== a.id),
         rightIds,
-        activeRight: nextRight,
+        activeRight,
         activeLeft,
         activeTab,
       }
+    }
+    case 'reorder': {
+      if (a.id === a.beforeId) return s
+      const moving = s.tabs.find(t => t.id === a.id)
+      if (!moving) return s
+      const rest = s.tabs.filter(t => t.id !== a.id)
+      const at = a.beforeId === null ? rest.length : rest.findIndex(t => t.id === a.beforeId)
+      if (at === -1) return s
+      return { ...s, tabs: [...rest.slice(0, at), moving, ...rest.slice(at)] }
     }
     case 'splitRight': {
       if (a.id === OVERVIEW || !s.tabs.some(t => t.id === a.id)) return s

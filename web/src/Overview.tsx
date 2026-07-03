@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { PHASES, PROJECT_NAME_RE, STACKS, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
 import { phaseIndex, ProjectActions, ProjectMeta } from './ProjectBits.js'
 import { titleFor } from './format.js'
+import { Icon } from './icons.js'
 import { Chip } from './ui.js'
 
 /** S-16: the "+ New project" card — name + stack, runs new-project.sh in a
@@ -15,7 +16,7 @@ function NewProjectCard({ open, onToggle, onSubmit }: {
   const [stack, setStack] = useState<string>(STACKS[0])
   if (!open) {
     return (
-      <button className="ov-card ov-new" onClick={() => onToggle(true)}>+ New project</button>
+      <button className="ov-card ov-new" onClick={() => onToggle(true)}><Icon name="plus" /> New project</button>
     )
   }
   const valid = PROJECT_NAME_RE.test(name)
@@ -32,7 +33,7 @@ function NewProjectCard({ open, onToggle, onSubmit }: {
       </select>
       <div className="row">
         <button className="btn btn-primary" disabled={!valid} onClick={() => { onSubmit(name, stack); onToggle(false) }}>
-          ▶ Scaffold
+          <Icon name="play" size={12} /> Scaffold
         </button>
         <button className="btn btn-ghost" onClick={() => onToggle(false)}>cancel</button>
       </div>
