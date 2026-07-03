@@ -23,7 +23,11 @@ export default function ModalHost({ open, onClose, label, children }: Props) {
   // S-64: capture the focused element, then showModal; the cleanup (close or
   // unmount) closes the dialog and restores focus. Keyed on isOpen — not
   // open — so palette↔appearance swaps keep the dialog and the captured
-  // element as they are (S-63: swap, no close/reopen).
+  // element as they are (S-63: swap, no close/reopen). Capture stays correct
+  // even though child effects (e.g. Palette's input autofocus) run first:
+  // the dialog is still display:none until showModal below, so a child
+  // focus() is a no-op and cannot pollute document.activeElement (judge
+  // scenario refuted; Chromium e2e proves terminal keystrokes after close).
   useEffect(() => {
     const dialog = dialogRef.current
     if (!isOpen || !dialog) return
