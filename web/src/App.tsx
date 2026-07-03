@@ -4,6 +4,7 @@ import {
   type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor, type TaskRef, type Theme,
 } from './api.js'
 import Appearance from './Appearance.js'
+import { Icon } from './icons.js'
 import ModalHost, { type OverlayId } from './ModalHost.js'
 import { applyTheme, DEFAULT_THEME, PRESETS, resolveInitialTheme, themeIdOf } from './theme.js'
 import { buildActions, contributeActions } from './actions.js'
@@ -28,13 +29,15 @@ const PERSIST_MAX_WAIT_MS = 1500
 export const togglePalette = (open: OverlayId | null): OverlayId | null =>
   open === 'palette' ? null : 'palette'
 
+// S-69: titles stay text-only (the palette and format.ts reuse them); the
+// kind glyph is an <Icon> the tab row adds, not part of the title string
 const sessionTab = (s: SessionInfo): Tab =>
   ({ kind: 'session', id: s.id, title: titleFor(s.kind, s.cwd) })
 const projectTab = (p: { name: string; root: ProjectInfo['root']; path: string }): Tab =>
-  ({ kind: 'project', id: projectTabId(p.path), name: p.name, root: p.root, path: p.path, title: `${p.name} ⌂` })
+  ({ kind: 'project', id: projectTabId(p.path), name: p.name, root: p.root, path: p.path, title: p.name })
 const previewTab = (p: { name: string; root: ProjectInfo['root']; path: string; file: string }): Tab => ({
   kind: 'preview', id: `prev:${p.path}:${p.file}`,
-  name: p.name, root: p.root, path: p.path, file: p.file, title: `${p.file} ¶`,
+  name: p.name, root: p.root, path: p.path, file: p.file, title: p.file,
 })
 
 export default function App() {
@@ -385,6 +388,49 @@ export default function App() {
   ]), [])
   const [showNewProject, setShowNewProject] = useState(false)
 
+  // S-66: the strip scrolls, never clips — fade the overflow edge only while
+  // there IS overflow (class toggled straight on the node; no re-render churn)
+  const tabsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = tabsRef.current
+    if (!el) return
+    const check = () => el.classList.toggle('overflowing', el.scrollWidth > el.clientWidth)
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [stage.tabs])
+  // S-66: the active tab stays in view when focus moves
+  useEffect(() => {
+    document.querySelector('.tab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [stage.activeTab])
+
+  // S-67: strip-internal drag reorder — an insertion caret at the pointer-x
+  // midpoint, then a reducer `reorder` on drop. The same drag can still leave
+  // the strip and split via the stage-edge gesture below.
+  const dragTab = useRef<string | null>(null)
+  const [dropMark, setDropMark] = useState<{ id: string; after: boolean } | null>(null)
+  const isAfter = (e: DragEvent, el: Element) => {
+    const r = el.getBoundingClientRect()
+    return e.clientX > r.left + r.width / 2
+  }
+  const onTabDragOver = (e: DragEvent, id: string) => {
+    if (dragTab.current === null || dragTab.current === id) return
+    if (!e.dataTransfer.types.includes('text/tab-id')) return
+    e.preventDefault()
+    setDropMark({ id, after: isAfter(e, e.currentTarget) })
+  }
+  const onTabDrop = (e: DragEvent, id: string) => {
+    const src = e.dataTransfer.getData('text/tab-id')
+    setDropMark(null)
+    if (!src || src === id) return
+    e.preventDefault()
+    e.stopPropagation() // not a stage-edge split drop
+    const ids = stageRef.current.tabs.map(t => t.id)
+    const beforeId = isAfter(e, e.currentTarget) ? ids[ids.indexOf(id) + 1] ?? null : id
+    dispatch({ type: 'reorder', id: src, beforeId })
+  }
+
   // S-11: dragging a tab to the right stage edge splits.
   const onStageDragOver = (e: DragEvent) => {
     if (!e.dataTransfer.types.includes('text/tab-id')) return
@@ -441,15 +487,22 @@ export default function App() {
     <div className="app">
       {/* S-17: visible only in the installed PWA's window-controls-overlay mode */}
       <div className="titlebar">
-        <span>⌂ Home Base</span>
+        <span className="brand"><Icon name="home" size={12} /> Home Base</span>
         {waiting > 0 && <span className="warn">{waiting} waiting</span>}
       </div>
       <div className="shell">
         <div className="act">
-          <button className={stage.activeTab === OVERVIEW ? 'on' : ''} title="Overview" onClick={() => focusTab(OVERVIEW)}>⌂</button>
-          <button title="New terminal (~)" onClick={() => spawn('bash')}>🖥</button>
-          <button title="Appearance" onClick={() => setOverlay('appearance')}>◐</button>
-          <button className="spacer" title="Help — not built yet" disabled>?</button>
+          <button className={stage.activeTab === OVERVIEW ? 'on' : ''} title="Overview" aria-label="Overview"
+            onClick={() => focusTab(OVERVIEW)}><Icon name="home" size={18} /></button>
+          <button title="New terminal (~)" aria-label="New terminal (~)" onClick={() => spawn('bash')}>
+            <Icon name="terminal" size={18} />
+          </button>
+          <button title="Appearance" aria-label="Appearance" onClick={() => setOverlay('appearance')}>
+            <Icon name="palette" size={18} />
+          </button>
+          <button className="spacer" title="Help — not built yet" aria-label="Help — not built yet" disabled>
+            <Icon name="help" size={18} />
+          </button>
         </div>
 
         <SessionTree
@@ -463,22 +516,41 @@ export default function App() {
         />
 
         <main className="stage">
-          <div className="tabs">
-            <button className={`tab${stage.activeTab === OVERVIEW ? ' on' : ''}`} onClick={() => focusTab(OVERVIEW)}>
-              ⌂ Overview
-            </button>
+          {/* S-69: tabs are divs, not buttons — the close control inside is a
+              real <button> and nested buttons are invalid HTML. Keyboard
+              parity: tabindex + Enter/Space activation. */}
+          <div className="tabs" role="tablist" aria-label="Open tabs" ref={tabsRef}>
+            <div role="tab" tabIndex={0} aria-selected={stage.activeTab === OVERVIEW}
+              className={`tab${stage.activeTab === OVERVIEW ? ' on' : ''}`}
+              onClick={() => focusTab(OVERVIEW)}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); focusTab(OVERVIEW) } }}>
+              <Icon name="home" /> Overview
+            </div>
             {stage.tabs.map(t => {
               const st = t.kind === 'session' ? statusOf(t.id) : undefined
+              const mark = dropMark?.id === t.id ? (dropMark.after ? ' drop-after' : ' drop-before') : ''
               return (
-                <button key={t.id} className={`tab${t.id === stage.activeTab ? ' on' : ''}`}
+                <div key={t.id} role="tab" tabIndex={0} aria-selected={t.id === stage.activeTab}
+                  className={`tab${t.id === stage.activeTab ? ' on' : ''}${mark}`}
                   data-tab-id={t.id} data-session-id={t.kind === 'session' ? t.id : undefined}
-                  draggable onDragStart={e => e.dataTransfer.setData('text/tab-id', t.id)}
-                  onClick={() => focusTab(t.id)}>
+                  draggable
+                  onDragStart={e => { e.dataTransfer.setData('text/tab-id', t.id); dragTab.current = t.id }}
+                  onDragEnd={() => { dragTab.current = null; setDropMark(null) }}
+                  onDragOver={e => onTabDragOver(e, t.id)}
+                  onDrop={e => onTabDrop(e, t.id)}
+                  onClick={() => focusTab(t.id)}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); focusTab(t.id) } }}
+                  onAuxClick={e => { if (e.button === 1) closeTab(t.id) }}>
                   {st && <StatusDot status={st} />}
                   {t.kind === 'placeholder' && <span className="dot" data-status="exited" />}
+                  {t.kind === 'project' && <Icon name="home" />}
+                  {t.kind === 'preview' && <Icon name="file-text" />}
                   {t.title}
-                  <span className="x" onClick={e => { e.stopPropagation(); closeTab(t.id) }}>✕</span>
-                </button>
+                  <button className="x" aria-label={`Close ${t.title}`}
+                    onClick={e => { e.stopPropagation(); closeTab(t.id) }}>
+                    <Icon name="x" size={12} />
+                  </button>
+                </div>
               )
             })}
           </div>
@@ -513,7 +585,7 @@ export default function App() {
           <div className="statusbar">
             <span className="ok">● {live} session{live === 1 ? '' : 's'}</span>
             {waiting > 0 && <span className="warn">{waiting} waiting</span>}
-            {rightTabs.length > 0 && <span>split ×2</span>}
+            {rightTabs.length > 0 && <span>split · 2 panes</span>}
             <span className="right">Ctrl+K · theme: {themeName.toLowerCase()}</span>
           </div>
         </main>

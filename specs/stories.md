@@ -200,7 +200,7 @@
   - Notes: motion tokens (100/160 ms, one ease-out), native `<dialog>` ModalHost
     for palette/appearance (focus trap, backdrop, Escape), entrance fades.
     Fixes: Escape-dead appearance panel, keyboard lost after overlay close.
-- [ ] **T-17 — Iconography + tab/terminal chrome** (M)
+- [x] **T-17 — Iconography + tab/terminal chrome** (M)
   - Covers: S-66, S-67, S-68, S-69
   - Verified by: e2e with 10 tabs — no clipping, active stays in view,
     middle-click closes, drag reorder persists across reload; close-focus

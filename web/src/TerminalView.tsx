@@ -109,20 +109,24 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
   useEffect(() => { if (active) hostRef.current?.querySelector('textarea')?.focus() }, [active])
 
   return (
+    // T-17 chrome polish: breathing room around the grid (the xterm viewport
+    // supplies its own right-side scrollbar gutter, hence the slim 4px);
+    // background stays --term-bg so the padding paints exactly what xterm
+    // paints (S-14 — no off-shade ring).
     <div style={{
-      position: 'absolute', inset: 0, padding: 8, background: 'var(--term-bg)',
+      position: 'absolute', inset: 0, padding: '12px 4px 12px 16px', background: 'var(--term-bg)',
       display: active ? 'block' : 'none',
     }}>
       {detached && (
         <div style={{
-          position: 'absolute', top: 8, right: 16, zIndex: 1, padding: '3px 10px',
+          position: 'absolute', top: 12, right: 16, zIndex: 1, padding: '3px 10px',
           borderRadius: 7, fontSize: 11, background: 'var(--warn-tint-bg)', color: 'var(--warn)',
           border: '1px solid var(--warn-tint-border)',
         }}>
           reconnecting…
         </div>
       )}
-      <div ref={hostRef} style={{ position: 'absolute', inset: 8 }} />
+      <div ref={hostRef} style={{ position: 'absolute', inset: '12px 4px 12px 16px' }} />
     </div>
   )
 }

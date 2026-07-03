@@ -8,7 +8,7 @@
 import type { Theme } from './api.js'
 
 export type XtermTheme = {
-  background: string; foreground: string; cursor: string
+  background: string; foreground: string; cursor: string; selectionBackground: string
   black: string; red: string; green: string; yellow: string
   blue: string; magenta: string; cyan: string; white: string
   brightBlack: string; brightRed: string; brightGreen: string; brightYellow: string
@@ -217,6 +217,8 @@ export const xtermTheme = (t: Theme): XtermTheme => {
   const a = t.terminal.ansi
   return {
     background: t.terminal.background, foreground: t.terminal.foreground, cursor: t.terminal.cursor,
+    // T-17 chrome polish: selection reads the ui accent, not an ansi slot
+    selectionBackground: alpha(t.ui.accent, 0.3),
     black: a[0]!, red: a[1]!, green: a[2]!, yellow: a[3]!,
     blue: a[4]!, magenta: a[5]!, cyan: a[6]!, white: a[7]!,
     brightBlack: a[8]!, brightRed: a[9]!, brightGreen: a[10]!, brightYellow: a[11]!,

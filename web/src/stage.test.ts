@@ -1,6 +1,9 @@
 // S-11: the stage's tab/pane state machine — one reducer owns the
 // invariants (focus follows panes, right-pane membership, close/replace).
+// S-67: strip-internal drag reorder persists through the saved layout.
+// S-68: closing the focused tab hands focus to its pane neighbor.
 import { describe, expect, it } from 'vitest'
+import { serializeLayout } from './layout.js'
 import { OVERVIEW, stageReducer, type StageState, type Tab } from './stage.js'
 
 const tab = (id: string): Tab => ({ kind: 'session', id, title: id })
@@ -45,9 +48,40 @@ describe('S-11: stage reducer invariants', () => {
     expect(s1.activeTab).toBe(OVERVIEW)
   })
 
-  it('S-11: closing the focused left tab falls back to Overview', () => {
+  it('S-68: closing the focused middle tab focuses its left neighbor in the pane', () => {
+    // left pane order: a, b, d (c lives right) — close b → a
+    const s0 = state({ tabs: [tab('a'), tab('b'), tab('c'), tab('d')], activeLeft: 'b', activeTab: 'b' })
+    const s1 = stageReducer(s0, { type: 'close', id: 'b' })
+    expect(s1).toMatchObject({ activeLeft: 'a', activeTab: 'a', activeRight: 'c' })
+  })
+
+  it('S-68: closing the focused FIRST tab focuses the next one, not Overview', () => {
     const s1 = stageReducer(state(), { type: 'close', id: 'a' })
+    expect(s1).toMatchObject({ activeLeft: 'b', activeTab: 'b', activeRight: 'c' })
+  })
+
+  it('S-68: Overview gains focus only when the left pane empties', () => {
+    const s0 = state({ tabs: [tab('a'), tab('c')] })
+    const s1 = stageReducer(s0, { type: 'close', id: 'a' })
     expect(s1).toMatchObject({ activeLeft: OVERVIEW, activeTab: OVERVIEW, activeRight: 'c' })
+  })
+
+  it('S-68: a non-focused pane keeps neighbor bookkeeping when its visible tab closes', () => {
+    // right pane shows c but focus sits left on a — closing c must fix
+    // activeRight to c's neighbor without stealing focus
+    const s0 = state({ rightIds: ['b', 'c'], activeRight: 'c', activeTab: 'a' })
+    const s1 = stageReducer(s0, { type: 'close', id: 'c' })
+    expect(s1).toMatchObject({ activeRight: 'b', activeTab: 'a', activeLeft: 'a' })
+  })
+
+  it('S-68: closing a focused right tab focuses its left neighbor in the right pane', () => {
+    // right pane order: b, c, d — close d → c (not "last in list" heuristics)
+    const s0 = state({
+      tabs: [tab('a'), tab('b'), tab('c'), tab('d')],
+      rightIds: ['b', 'c', 'd'], activeRight: 'd', activeTab: 'd',
+    })
+    const s1 = stageReducer(s0, { type: 'close', id: 'd' })
+    expect(s1).toMatchObject({ activeRight: 'c', activeTab: 'c' })
   })
 
   it('S-11: splitRight moves a left tab right; unsplit brings it back focused', () => {
@@ -85,6 +119,34 @@ describe('S-11: stage reducer invariants', () => {
       activeRight: 'c',
     })
     expect(s1).toMatchObject({ activeTab: 'c', activeRight: 'c', activeLeft: 'b' })
+  })
+
+  it('S-67: reorder moves a tab before the target and touches nothing else', () => {
+    const s1 = stageReducer(state(), { type: 'reorder', id: 'b', beforeId: 'a' })
+    expect(s1.tabs.map(t => t.id)).toEqual(['b', 'a', 'c'])
+    expect(s1).toMatchObject({ rightIds: ['c'], activeLeft: 'a', activeRight: 'c', activeTab: 'a' })
+  })
+
+  it('S-67: reorder with beforeId null moves the tab to the end', () => {
+    const s1 = stageReducer(state(), { type: 'reorder', id: 'a', beforeId: null })
+    expect(s1.tabs.map(t => t.id)).toEqual(['b', 'c', 'a'])
+  })
+
+  it('S-67: reorder ignores unknown ids and self-drops', () => {
+    expect(stageReducer(state(), { type: 'reorder', id: 'zz', beforeId: 'a' })).toEqual(state())
+    expect(stageReducer(state(), { type: 'reorder', id: 'b', beforeId: 'zz' })).toEqual(state())
+    expect(stageReducer(state(), { type: 'reorder', id: 'b', beforeId: 'b' })).toEqual(state())
+  })
+
+  it('S-67: a reorder round-trips through the saved layout in the new order', () => {
+    const s1 = stageReducer(state(), { type: 'reorder', id: 'c', beforeId: 'a' })
+    expect(s1.tabs.map(t => t.id)).toEqual(['c', 'a', 'b'])
+    const layout = serializeLayout(
+      s1.tabs.map(t => ({ id: t.id, descriptor: { kind: 'session' as const, spawnKind: 'bash' as const, cwd: `/p/${t.id}` } })),
+      s1.rightIds, s1.activeTab, s1.activeLeft, s1.activeRight,
+    )
+    expect(layout.tabs.map(d => (d.kind === 'session' ? d.cwd : ''))).toEqual(['/p/c', '/p/a', '/p/b'])
+    expect(layout.right).toEqual([0]) // c kept its pane, remapped to its new index
   })
 
   it('S-11: openMany appends missing tabs and surfaces the restored right tab', () => {

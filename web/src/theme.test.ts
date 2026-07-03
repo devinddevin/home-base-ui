@@ -88,6 +88,12 @@ describe('S-14: terminal theming', () => {
     expect(t.brightWhite).toBe(MIDNIGHT.terminal.ansi[15])
   })
 
+  it('S-14: xterm selection reads the theme accent at 30% (T-17 chrome polish)', () => {
+    for (const p of PRESETS) {
+      expect(xtermTheme(p).selectionBackground).toBe(alpha(p.ui.accent, 0.3))
+    }
+  })
+
   it('S-14: the pane padding paints the terminal background — no off-shade ring', () => {
     applyTheme(EMBER)
     expect(document.documentElement.style.getPropertyValue('--term-bg'))
