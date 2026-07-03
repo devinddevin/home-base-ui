@@ -154,14 +154,24 @@
     doc corrected; S-52 lint jail caught a direct-fs-write draft. Chromium
     e2e: 8/8 (restyle, live terminal, restart survival, byte-unchanged
     custom). Judge pass 2: no defensible findings.
-- [ ] **T-14 — Perf verification + cutover** (M)
+- [x] **T-14 — Perf verification + cutover** (M) — PR #37
   - Covers: S-50, S-51
   - Verified by: benchmark numbers in PR (<1 s warm load, <50 ms p95 echo @ 10
     sessions); `cockpit.sh` launches this app on 4321; old cockpit deleted;
     spec-coverage 26/26 in block mode.
   - Depends on: T-10..T-13
-  - Notes: cross-repo commits in `~/home-base` (cockpit.sh, ADR-0007 amendment,
-    hook-port sweep). **Deleting the old cockpit needs explicit human approval.**
+  - Notes: benchmarks on the real machine — warm load **107–172 ms**, echo
+    p95 **2.0 ms** @ 10 sessions. The bench caught a real S-50 blocker:
+    /api/projects spent ~700 ms in per-project `gh issue list`; the Overview
+    now paints from a git-only `?issues=0` scan and a full scan fills the
+    chips. server/perf.test.ts gates S-51 verbatim + the server half of the
+    S-50 budget in CI (full browser numbers live in PR #37). Review rounds:
+    a claimed-but-failed guardrails edit re-applied for real (ci order
+    build-before-test, proven from a distless tree; specCoverage block at
+    26/26), pty cleanup + isBinary echo guard. Cross-repo (home-base
+    bb4ebd4/22a63c3): cockpit.sh → this app on 4321 (health-verified),
+    ADR-0007 amended, hook already port-agnostic (no sweep needed), old
+    cockpit deleted with Devin's in-session approval (recoverable from git).
 
 ## Backlog (not yet scheduled)
 - Worktree-per-session with diff review + one-click PR (research favorite; out of
