@@ -1,6 +1,6 @@
 import { PHASES, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
 import { phaseIndex, ProjectActions, ProjectMeta } from './ProjectBits.js'
-import { titleFor } from './SessionTree.js'
+import { titleFor } from './format.js'
 
 interface Props {
   projects: ProjectInfo[] | null

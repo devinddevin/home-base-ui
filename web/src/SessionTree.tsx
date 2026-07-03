@@ -1,8 +1,6 @@
 import type { ProjectInfo, SessionInfo, SpawnKind } from './api.js'
+import { titleFor } from './format.js'
 import { ProjectActions, ProjectMeta, projectTabId } from './ProjectBits.js'
-
-export const basename = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
-export const titleFor = (kind: SpawnKind, cwd: string) => `${kind} · ${basename(cwd)}`
 
 /** S-5: the glyph is pure render of store state — status flips repaint it. */
 export const StatusDot = ({ status }: { status: SessionInfo['status'] }) => (
