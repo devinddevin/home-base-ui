@@ -105,12 +105,20 @@
     installs from manifest alone; add one only if offline support is ever
     asked for. Manifest/index.html restate two theme hexes (JSON can't read
     CSS vars) — T-13 owns keeping them in sync.
-- [ ] **T-11 — Splits, prefs store, layout persistence, confirm-respawn** (L)
+- [x] **T-11 — Splits, prefs store, layout persistence, confirm-respawn** (L) — PR #34
   - Covers: S-7, S-11, S-52
   - Verified by: arrange split → restart server → placeholders, zero auto-runs,
     confirm respawns; fs-write spy proves all writes under
     `~/.config/home-base/cockpit/`.
   - Depends on: T-3, T-5
+  - Notes: four judge rounds, each real — per-project snapshots + visit-restore
+    (ADR: one stage, layouts as snapshots), sanitizeLayout (server accepts any
+    JSON object), per-pane actives in the schema, pagehide keepalive flush,
+    field-wise descriptor identity, unique prefs tmp per write. stage.ts
+    reducer owns tab/pane invariants (standards finding: five handlers each
+    re-derived them). Residual, deliberate: per-project snapshots don't store
+    their own pane-actives (last restored right tab surfaces); left-edge drop
+    doesn't split (right edge or palette only).
 
 ## Milestone 5: tools, theming, cutover
 - [ ] **T-12 — Markdown preview, tasks with exit codes, new-project flow** (L)
