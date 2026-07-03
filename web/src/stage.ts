@@ -73,7 +73,8 @@ export function stageReducer(s: StageState, a: StageAction): StageState {
         ...s,
         tabs: [...s.tabs, ...fresh],
         rightIds: [...s.rightIds, ...freshRight],
-        activeRight: s.activeRight ?? freshRight.at(-1) ?? null,
+        // the just-restored project's pane surfaces (S-11 "restores on visit")
+        activeRight: freshRight.at(-1) ?? s.activeRight ?? null,
       }
     }
     case 'replace': {

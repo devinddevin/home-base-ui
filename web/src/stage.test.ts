@@ -87,7 +87,7 @@ describe('S-11: stage reducer invariants', () => {
     expect(s1).toMatchObject({ activeTab: 'c', activeRight: 'c', activeLeft: 'b' })
   })
 
-  it('S-11: openMany appends missing tabs with their pane membership', () => {
+  it('S-11: openMany appends missing tabs and surfaces the restored right tab', () => {
     const s1 = stageReducer(state(), {
       type: 'openMany',
       tabs: [tab('d'), tab('e')],
@@ -95,5 +95,7 @@ describe('S-11: stage reducer invariants', () => {
     })
     expect(s1.tabs.map(t => t.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
     expect(s1.rightIds).toEqual(['c', 'e'])
+    // visiting a project must show ITS restored pane, not the previous one
+    expect(s1.activeRight).toBe('e')
   })
 })
