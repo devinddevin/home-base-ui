@@ -104,6 +104,10 @@ export default function App() {
   }, [store, notifier])
 
   useEffect(() => {
+    // S-50: paint the Overview from the fast git-only scan, then fill the
+    // issue chips from the full one (gh calls cost ~700 ms). The fast result
+    // must not overwrite a full result that somehow lands first.
+    getProjects(false).then(p => setProjects(prev => prev ?? p)).catch(() => {})
     getProjects().then(setProjects).catch(e => setError(String(e)))
     getGhStatus().then(s => setGhUp(s.connected)).catch(() => setGhUp(false))
     // S-7/S-11: restore the saved arrangement; dead sessions become

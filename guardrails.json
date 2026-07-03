@@ -7,7 +7,7 @@
     "build": "npm run build --if-present"
   },
   "onEdit": ["typecheck"],
-  "ci": ["typecheck", "lint", "test", "build"],
+  "ci": ["typecheck", "lint", "build", "test"],
   "failMode": "block",
-  "specCoverage": "warn"
+  "specCoverage": "block"
 }

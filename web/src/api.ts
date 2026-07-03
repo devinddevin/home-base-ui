@@ -29,7 +29,10 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return res.json() as Promise<T>
 }
 
-export const getProjects = () => get<ProjectInfo[]>('/api/projects')
+// S-50: withIssues=false is the fast first paint (no gh calls server-side);
+// callers follow up with the full scan to fill the issue chips
+export const getProjects = (withIssues = true) =>
+  get<ProjectInfo[]>(`/api/projects${withIssues ? '' : '?issues=0'}`)
 export const getSessions = () => get<SessionInfo[]>('/api/sessions')
 export const getGhStatus = () => get<{ connected: boolean }>('/api/gh')
 // root disambiguates ~/projects/home-base from ~/home-base (names collide)
