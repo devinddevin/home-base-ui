@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getGhStatus, getProjects, getSessions, spawnSession, type ProjectInfo, type ProjectRoot, type SessionInfo, type SpawnKind } from './api.js'
+import { buildActions } from './actions.js'
 import Overview from './Overview.js'
+import Palette from './Palette.js'
 import { projectTabId } from './ProjectBits.js'
 import ProjectHome from './ProjectHome.js'
 import { createSessionStore } from './sessionStore.js'
@@ -22,6 +24,20 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [tabs, setTabs] = useState<Tab[]>([])
   const [activeTab, setActiveTab] = useState<string>(OVERVIEW)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+
+  // S-10: Ctrl+K anywhere — capture phase so a focused terminal can't eat it
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        e.stopPropagation()
+        setPaletteOpen(open => !open)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
 
   // S-5: one SSE subscription mirrors session status into the tree — no polling.
   const store = useMemo(() => createSessionStore(), [])
@@ -144,9 +160,22 @@ export default function App() {
         <div className="statusbar">
           <span className="ok">● {live} session{live === 1 ? '' : 's'}</span>
           {waiting > 0 && <span className="warn">{waiting} waiting</span>}
-          <span className="right">theme: midnight</span>
+          <span className="right">Ctrl+K · theme: midnight</span>
         </div>
       </main>
+
+      {paletteOpen && (
+        <Palette
+          actions={buildActions({
+            projects: projects ?? [],
+            sessions,
+            onSpawn: spawn,
+            onOpenProject: openProject,
+            onOpenSession: openSession,
+          })}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
     </div>
   )
 }
