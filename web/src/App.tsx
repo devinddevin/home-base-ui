@@ -6,6 +6,7 @@ import Palette from './Palette.js'
 import { projectTabId } from './ProjectBits.js'
 import ProjectHome from './ProjectHome.js'
 import { titleFor } from './format.js'
+import { browserNotifyDeps, createNotifier } from './notify.js'
 import { createSessionStore } from './sessionStore.js'
 import SessionTree, { StatusDot } from './SessionTree.js'
 import TerminalView from './TerminalView.js'
@@ -41,13 +42,19 @@ export default function App() {
   }, [])
 
   // S-5: one SSE subscription mirrors session status into the tree — no polling.
+  // S-8/S-23: the same stream drives notifications, app badge, and tab title.
   const store = useMemo(() => createSessionStore(), [])
+  const notifier = useMemo(() => createNotifier(browserNotifyDeps()), [])
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   useEffect(() => {
-    const unsub = store.subscribe(() => setSessions(store.sessions()))
+    const unsub = store.subscribe(() => {
+      const list = store.sessions()
+      setSessions(list)
+      void notifier.onSessions(list)
+    })
     setSessions(store.sessions())
     return () => { unsub(); store.dispose() }
-  }, [store])
+  }, [store, notifier])
 
   useEffect(() => {
     getProjects().then(setProjects).catch(e => setError(String(e)))
@@ -101,7 +108,13 @@ export default function App() {
   const live = sessions.filter(s => s.status !== 'exited').length
 
   return (
-    <div className="shell">
+    <div className="app">
+      {/* S-17: visible only in the installed PWA's window-controls-overlay mode */}
+      <div className="titlebar">
+        <span>⌂ Home Base</span>
+        {waiting > 0 && <span className="warn">{waiting} waiting</span>}
+      </div>
+      <div className="shell">
       <div className="act">
         <button className={activeTab === OVERVIEW ? 'on' : ''} title="Overview" onClick={() => setActiveTab(OVERVIEW)}>⌂</button>
         <button title="New terminal (~)" onClick={() => spawn('bash')}>🖥</button>
@@ -177,6 +190,7 @@ export default function App() {
           onClose={() => setPaletteOpen(false)}
         />
       )}
+      </div>
     </div>
   )
 }

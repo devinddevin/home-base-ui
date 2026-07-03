@@ -17,7 +17,24 @@
   --warn: #ffd166;
 }
 
-.shell { display: flex; height: 100vh; font-size: 13px; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+.shell { display: flex; flex: 1; min-height: 0; font-size: 13px; }
+
+/* PWA titlebar (T-10, S-17) — only paints when the installed app runs with
+ * window-controls-overlay; a browser tab keeps its native chrome. */
+.titlebar { display: none; }
+@media (display-mode: window-controls-overlay) {
+  .titlebar {
+    display: flex; align-items: center; gap: 12px;
+    height: env(titlebar-area-height, 33px);
+    padding-left: max(12px, env(titlebar-area-x, 0px));
+    width: env(titlebar-area-width, 100%);
+    background: var(--bg-chrome); border-bottom: 1px solid var(--border);
+    color: #7f8898; font-size: 11px;
+    -webkit-app-region: drag; app-region: drag;
+  }
+  .titlebar .warn { color: var(--warn); }
+}
 
 /* activity bar */
 .act { width: 44px; background: var(--bg-chrome); border-right: 1px solid var(--border);

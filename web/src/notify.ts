@@ -1,0 +1,65 @@
+import type { SessionInfo, SessionStatus } from './api.js'
+import { titleFor } from './format.js'
+
+/** Injected browser surface — tests pass fakes; real bindings below. */
+export interface NotifyDeps {
+  permission: () => NotificationPermission
+  requestPermission: () => Promise<NotificationPermission>
+  show: (title: string, body: string) => void
+  setBadge: (count: number) => void
+  clearBadge: () => void
+  setTitle: (title: string) => void
+}
+
+/** S-8: sessions newly flipped to waiting fire a notification, and the badge
+ * and tab title always carry the waiting count. S-23: denied permission means
+ * no notification and no error; an undecided permission is asked exactly once
+ * — never a re-prompt loop. */
+export function createNotifier(deps: NotifyDeps) {
+  let prev = new Map<string, SessionStatus>()
+  let asked = false
+  return {
+    async onSessions(sessions: SessionInfo[]): Promise<void> {
+      const waiting = sessions.filter(s => s.status === 'waiting')
+      deps.setTitle(waiting.length > 0 ? `(${waiting.length} waiting) Home Base` : 'Home Base')
+      if (waiting.length > 0) deps.setBadge(waiting.length)
+      else deps.clearBadge()
+
+      const newly = waiting.filter(s => prev.get(s.id) !== 'waiting')
+      prev = new Map(sessions.map(s => [s.id, s.status]))
+      if (newly.length === 0) return
+
+      let perm = deps.permission()
+      if (perm === 'default') {
+        if (asked) return
+        asked = true
+        perm = await deps.requestPermission()
+      }
+      if (perm !== 'granted') return
+      for (const s of newly) deps.show('Needs you', `${titleFor(s.kind, s.cwd)} is waiting for input`)
+    },
+  }
+}
+
+type BadgeNavigator = Navigator & {
+  setAppBadge?: (n: number) => Promise<void>
+  clearAppBadge?: () => Promise<void>
+}
+
+/** Real bindings. Every API is optional-guarded: a browser without
+ * Notification or the Badging API degrades to title-only (S-23). */
+export function browserNotifyDeps(): NotifyDeps {
+  const hasNotification = typeof Notification !== 'undefined'
+  const nav = navigator as BadgeNavigator
+  return {
+    permission: () => (hasNotification ? Notification.permission : 'denied'),
+    requestPermission: () =>
+      hasNotification ? Notification.requestPermission() : Promise.resolve('denied' as const),
+    show: (title, body) => {
+      try { new Notification(title, { body }) } catch { /* S-23: never an error */ }
+    },
+    setBadge: n => { nav.setAppBadge?.(n).catch(() => {}) },
+    clearBadge: () => { nav.clearAppBadge?.().catch(() => {}) },
+    setTitle: t => { document.title = t },
+  }
+}
