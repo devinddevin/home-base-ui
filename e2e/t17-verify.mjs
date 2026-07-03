@@ -1,31 +1,10 @@
 // T-17 e2e: S-66 overflow, S-67 middle-click + reorder persistence,
 // S-68 close-focus-neighbor, S-69 svg icons. Isolated COCKPIT_CONFIG_DIR.
-import { chromium } from 'playwright'
-import { spawn } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { boot } from './harness.mjs'
 
-const PORT = 4980
-const APP = new URL('..', import.meta.url).pathname
-const CFG = mkdtempSync(join(tmpdir(), 't17-cfg-'))
-const server = spawn('npx', ['tsx', 'server/index.ts'], {
-  cwd: APP, detached: true,
-  env: { ...process.env, COCKPIT_PORT: String(PORT), COCKPIT_CONFIG_DIR: CFG },
-  stdio: 'ignore',
+const { page, fail, finish } = await boot({
+  port: 4980, prefix: 't17', viewport: { width: 1100, height: 800 },
 })
-const dead = () => { try { process.kill(-server.pid) } catch { /* gone */ } }
-process.on('exit', dead)
-for (let i = 0; i < 50; i++) {
-  try { if ((await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok) break } catch { /* boot */ }
-  await new Promise(r => setTimeout(r, 200))
-}
-
-const fail = (m) => { console.error('FAIL ' + m); process.exitCode = 1 }
-const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: { width: 1100, height: 800 } })
-await page.goto(`http://127.0.0.1:${PORT}/`)
-await page.waitForSelector('.ov-grid .ov-card', { timeout: 15000 })
 
 const newTerminal = async () => {
   await page.keyboard.press('Control+k')
@@ -126,6 +105,4 @@ if (restored.slice(0, after.length).join('|') === after.join('|')) {
   console.log('PASS S-67 reorder persists across reload (live detached sessions resurfaced after, per S-6)')
 } else fail(`S-67 persist: before reload [${after}] after [${restored}]`)
 
-await browser.close()
-dead()
-console.log(process.exitCode ? 'RESULT: FAILURES' : 'RESULT: ALL PASS')
+await finish()

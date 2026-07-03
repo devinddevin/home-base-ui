@@ -50,13 +50,16 @@ function TasksPanel({ name, root, active, onTaskStarted, onViewLog }: {
     getTasks(name, root).then(r => { if (live()) setTasks(r.tasks) }).catch(() => {}),
   TASKS_REFRESH_MS, active, [name, root])
 
-  // S-86: a pending run resolves when a newer result lands; failures toast
+  // S-86: a pending run resolves when a newer result lands; failures toast.
+  // A row whose sessionId hasn't landed yet waits (a near-instant task can
+  // exit before the POST response is processed — the [pending] dep re-runs
+  // the sweep once the id arrives, so View-log never gets '')
   useEffect(() => {
     if (!tasks || pending.size === 0) return
     const next = new Map(pending)
     for (const t of tasks) {
       const run = next.get(t.id)
-      if (!run || !t.lastRun || t.lastRun.at < run.startedAt) continue
+      if (!run || !run.sessionId || !t.lastRun || t.lastRun.at < run.startedAt) continue
       next.delete(t.id)
       if (t.lastRun.exitCode !== 0) {
         pushToast(`${t.title} failed${t.lastRun.exitCode === null ? ' (killed)' : ` (exit ${t.lastRun.exitCode})`}`, {
@@ -65,15 +68,26 @@ function TasksPanel({ name, root, active, onTaskStarted, onViewLog }: {
       }
     }
     if (next.size !== pending.size) setPending(next)
-  }, [tasks])
+  }, [tasks, pending])
 
-  if (!tasks || tasks.length === 0) return null
+  const showSkeleton = useDelayedFlag(tasks === null) // S-89
+  if (!tasks) {
+    return showSkeleton
+      ? <div className="ph-col ph-tasks"><Skeleton style={{ height: 96 }} /></div>
+      : null
+  }
+  if (tasks.length === 0) return null
   const run = async (taskId: string) => {
     setPending(prev => new Map(prev).set(taskId, { startedAt: Date.now(), sessionId: '' }))
     try {
       const s = await runTask(name, root, taskId)
       onTaskStarted(s, { name, root, taskId })
-      setPending(prev => new Map(prev).set(taskId, { startedAt: Date.now(), sessionId: s.id }))
+      // keep the ORIGINAL startedAt — re-stamping here would outrun a task
+      // that already exited, sticking the row at "running…" (review finding)
+      setPending(prev => {
+        const cur = prev.get(taskId)
+        return cur ? new Map(prev).set(taskId, { ...cur, sessionId: s.id }) : prev
+      })
     } catch (e) {
       // a rejected run must say so — silently doing nothing looks like a
       // broken button (spec-review finding); failures toast (S-83)

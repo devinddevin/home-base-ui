@@ -100,28 +100,32 @@ export default function TerminalView({ sessionId, active, copyOnSelect, onCloseT
     // construction — only the focused terminal's xterm sees keys).
     term.attachCustomKeyEventHandler(e => {
       if (e.type !== 'keydown') return true
-      if (exitedRef.current) {
-        const act = footerAction(e.key, true)
-        if (act === 'close') { onCloseTabRef.current(); return false }
-        if (act === 'rerun') { onRerunRef.current(); return false }
+      // Ctrl+Shift chords come first so they keep working after exit —
+      // searching or copying a dead session's scrollback is exactly the
+      // post-mortem case (spec-review finding)
+      if (e.ctrlKey && e.shiftKey) {
+        if (e.code === 'KeyF') {
+          setSearchOpen(true)
+          searchOpenRef.current = true
+          return false
+        }
+        if (e.code === 'KeyC') {
+          const sel = term.getSelection()
+          if (sel) void navigator.clipboard?.writeText(sel).catch(() => {})
+          return false
+        }
+        if (e.code === 'KeyV') {
+          void navigator.clipboard?.readText()
+            .then(t => { if (t) term.paste(t) })
+            .catch(() => { /* permission denied — the shell shortcut still works */ })
+          return false
+        }
         return true
       }
-      if (!e.ctrlKey || !e.shiftKey) return true
-      if (e.code === 'KeyF') {
-        setSearchOpen(true)
-        searchOpenRef.current = true
-        return false
-      }
-      if (e.code === 'KeyC') {
-        const sel = term.getSelection()
-        if (sel) void navigator.clipboard?.writeText(sel).catch(() => {})
-        return false
-      }
-      if (e.code === 'KeyV') {
-        void navigator.clipboard?.readText()
-          .then(t => { if (t) term.paste(t) })
-          .catch(() => { /* permission denied — the shell shortcut still works */ })
-        return false
+      if (exitedRef.current) {
+        const act = footerAction(e)
+        if (act === 'close') { onCloseTabRef.current(); return false }
+        if (act === 'rerun') { onRerunRef.current(); return false }
       }
       return true
     })

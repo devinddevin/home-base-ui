@@ -6,15 +6,11 @@
 // fake "demo" project (nothing real is scanned or run). S-89 skeletons and
 // the spawn-failure Retry toast are unit-covered (skeleton.test.tsx,
 // toasts.test.ts) — a local server is too fast to catch the grace window.
-import { chromium } from 'playwright'
-import { spawn } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { boot } from './harness.mjs'
 
-const PORT = 4987
-const APP = new URL('..', import.meta.url).pathname
-const CFG = mkdtempSync(join(tmpdir(), 't20-cfg-'))
 const PROJ = mkdtempSync(join(tmpdir(), 't20-proj-'))
 const HB = mkdtempSync(join(tmpdir(), 't20-hb-'))
 mkdirSync(join(PROJ, 'demo'))
@@ -25,44 +21,11 @@ writeFileSync(join(PROJ, 'demo', 'package.json'), JSON.stringify({
   name: 'demo', scripts: { noop: 'true', hello: 'echo hi' },
 }))
 
-const server = spawn('npx', ['tsx', 'server/index.ts'], {
-  cwd: APP, detached: true,
-  env: {
-    ...process.env, COCKPIT_PORT: String(PORT), COCKPIT_CONFIG_DIR: CFG,
-    COCKPIT_PROJECTS_DIR: PROJ, COCKPIT_HOME_BASE: HB,
-  },
-  stdio: 'ignore',
+const { page, fail, api, readBuffer, finish } = await boot({
+  port: 4987, prefix: 't20',
+  env: { COCKPIT_PROJECTS_DIR: PROJ, COCKPIT_HOME_BASE: HB },
 })
-const dead = () => { try { process.kill(-server.pid) } catch { /* gone */ } }
-process.on('exit', dead)
-for (let i = 0; i < 50; i++) {
-  try { if ((await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok) break } catch { /* boot */ }
-  await new Promise(r => setTimeout(r, 200))
-}
-
-const fail = (m) => { console.error('FAIL ' + m); process.exitCode = 1 }
-const api = async (p) => (await fetch(`http://127.0.0.1:${PORT}/api${p}`)).json()
-
-// WebGL renders to canvas — content assertions read the pty replay buffer
-import WebSocket from 'ws'
-const readBuffer = (id) => new Promise((resolve) => {
-  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/pty?id=${id}&since=0`)
-  let out = ''
-  let settle
-  ws.on('message', (data, isBinary) => {
-    if (!isBinary && data.toString().startsWith('{')) return
-    out += data.toString()
-    clearTimeout(settle)
-    settle = setTimeout(() => { ws.close(); resolve(out) }, 300)
-  })
-  ws.on('open', () => { settle = setTimeout(() => { ws.close(); resolve(out) }, 800) })
-  ws.on('error', () => resolve(out))
-})
-
-const browser = await chromium.launch()
-const page = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage()
-await page.goto(`http://127.0.0.1:${PORT}/`)
-await page.waitForSelector('.ov-grid .ov-card', { timeout: 15000 })
+const json = async (p) => (await api(p)).json()
 
 // S-88: Ctrl+/ opens the shortcut help; Escape closes it
 await page.keyboard.press('Control+Slash')
@@ -96,7 +59,7 @@ if (await page.locator('.term-footer').count()) fail('S-84: footer still up afte
 await page.locator('.xterm-screen').first().click()
 await page.keyboard.type('echo RERUN-OK\r')
 await page.waitForTimeout(600)
-const liveBash = (await api('/sessions')).find(s => s.kind === 'bash' && s.status !== 'exited')
+const liveBash = (await json('/sessions')).find(s => s.kind === 'bash' && s.status !== 'exited')
 if (liveBash && (await readBuffer(liveBash.id)).includes('RERUN-OK')) console.log('PASS S-84 R reruns in place')
 else fail('S-84: rerun terminal not live')
 
@@ -115,7 +78,7 @@ await page.keyboard.press('Alt+t')
 await page.waitForTimeout(400)
 if (await page.locator('.dead-card').count()) console.log('PASS S-85 Alt+T reopens as placeholder')
 else fail('S-85: no placeholder after Alt+T')
-const sessionsBeforeRespawn = (await api('/sessions')).filter(s => s.status !== 'exited').length
+const sessionsBeforeRespawn = (await json('/sessions')).filter(s => s.status !== 'exited').length
 if (sessionsBeforeRespawn === 0) console.log('PASS S-85 reopen did not auto-run')
 else fail(`S-85: ${sessionsBeforeRespawn} live sessions before confirming respawn`)
 await page.locator('.dead-card button', { hasText: 'Respawn' }).click()
@@ -168,9 +131,7 @@ if (await viewLog.count()) {
 } else fail('S-86: no View-log action on the toast')
 
 // cleanup: kill the 30s spinner so the server exits cleanly
-const spinner = (await api('/sessions')).find(s => s.kind === 'task' && s.status !== 'exited')
-if (spinner) await fetch(`http://127.0.0.1:${PORT}/api/sessions/${spinner.id}`, { method: 'DELETE' })
+const spinner = (await json('/sessions')).find(s => s.kind === 'task' && s.status !== 'exited')
+if (spinner) await api(`/sessions/${spinner.id}`, { method: 'DELETE' })
 
-await browser.close()
-dead()
-console.log(process.exitCode ? 'RESULT: FAILURES' : 'RESULT: ALL PASS')
+await finish()

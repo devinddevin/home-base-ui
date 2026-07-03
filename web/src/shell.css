@@ -549,7 +549,6 @@ kbd.bind { padding: 0 4px; font-size: var(--fs-0);
 .ph-npm summary { cursor: pointer; list-style-position: inside; }
 .ph-npm summary::marker { color: var(--dim); }
 .ph-tasks .exit.pending { color: var(--dim); }
-.ph-tasks .age { color: var(--dim); }
 
 /* S-62: the one focus treatment — keyboard focus paints, mouse focus doesn't */
 :focus-visible { outline: 2px solid var(--accent-glow); outline-offset: 1px; }

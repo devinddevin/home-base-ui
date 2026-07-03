@@ -38,8 +38,8 @@ export default function Help() {
       </div>
       <div className="ap-h">Status dots</div>
       <div className="help-grid">
-        {LEGEND.map(([dot, what], i) => (
-          <div key={i} className="help-row">
+        {LEGEND.map(([dot, what]) => (
+          <div key={what} className="help-row">
             <span className="help-dot">{dot}</span>
             <span>{what}</span>
           </div>

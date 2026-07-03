@@ -370,19 +370,25 @@ export default function App() {
     prevStatuses.current = new Map(sessions.map(s => [s.id, s.status]))
   }, [sessions])
   // S-7: the ONLY path that revives a dead session — an explicit click.
-  // Task placeholders re-run through the tasks API (which revalidates the
-  // task still exists); everything else respawns by kind+cwd.
+  // The one respawn shape (placeholder Respawn, menu Restart, footer R all
+  // funnel here): task origins re-run through the tasks API (which
+  // revalidates the task still exists), everything else respawns by
+  // kind+cwd; the fresh session keeps its origin meta for the NEXT respawn.
+  const spawnOf = async (rt: { kind: SpawnKind; cwd: string; task?: TaskRef }) => {
+    const s = rt.task
+      ? await runTask(rt.task.name, rt.task.root, rt.task.taskId)
+      : await spawnSession(rt.kind, rt.cwd)
+    rememberSessions([s])
+    if (rt.task) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: rt.task })
+    return s
+  }
   // S-87: single-fire — the id disarms its button while the request flies.
   const [respawning, setRespawning] = useState<Set<string>>(new Set())
   const respawn = async (tab: Tab & { kind: 'placeholder' }) => {
     if (respawning.has(tab.id)) return
     setRespawning(prev => new Set(prev).add(tab.id))
     try {
-      const s = tab.task
-        ? await runTask(tab.task.name, tab.task.root, tab.task.taskId)
-        : await spawnSession(tab.spawnKind, tab.cwd)
-      rememberSessions([s])
-      if (tab.task) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: tab.task })
+      const s = await spawnOf({ kind: tab.spawnKind, cwd: tab.cwd, task: tab.task })
       dispatch({ type: 'replace', oldId: tab.id, tab: sessionTab(s) })
     } catch (e) {
       pushToast(`respawn failed: ${String(e)}`, { action: { label: 'Retry', run: () => void respawn(tab) } })
@@ -449,12 +455,15 @@ export default function App() {
     const meta = sessionMeta.current.get(oldId)
     if (!meta) return
     try {
-      const s = meta.task
-        ? await runTask(meta.task.name, meta.task.root, meta.task.taskId)
-        : await spawnSession(meta.kind, meta.cwd)
-      rememberSessions([s])
-      if (meta.task) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: meta.task })
-      dispatch({ type: 'replace', oldId, tab: sessionTab(s) })
+      const s = await spawnOf(meta)
+      // the old tab may already be gone — a failed attempt closes it, and
+      // the toast's Retry re-enters here; replace would be a silent no-op
+      // that orphans the fresh session (standards-review finding)
+      if (stageRef.current.tabs.some(t => t.id === oldId)) {
+        dispatch({ type: 'replace', oldId, tab: sessionTab(s) })
+      } else {
+        dispatch({ type: 'open', tab: sessionTab(s) })
+      }
     } catch (e) {
       closeTab(oldId) // don't leave a tab pointing at a dead session
       throw e
