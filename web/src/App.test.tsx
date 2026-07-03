@@ -93,6 +93,28 @@ describe('S-67: middle-click closes a tab', () => {
   })
 })
 
+describe('S-67: the nested close button stays keyboard-activatable', () => {
+  it('S-67: Enter on the ✕ is not swallowed by the tab keydown handler', async () => {
+    stubFetch(TWO_TABS)
+    render(<App />)
+    const tab = (await screen.findByText('bash · one')).closest('.tab')!
+    const x = tab.querySelector('.x')!
+    // the UA turns Enter-on-a-button into a click; a preventDefault bubbling
+    // up to the tab's handler would cancel that activation (review finding)
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    fireEvent(x, enter)
+    expect(enter.defaultPrevented).toBe(false)
+    fireEvent.click(x) // the activation the UA would synthesize
+    expect(screen.queryByText('bash · one')).toBeNull()
+    // Enter on the tab itself still activates the tab (and eats the keydown)
+    const tabTwo = (await screen.findByText('bash · two')).closest('.tab')!
+    const tabEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    fireEvent(tabTwo, tabEnter)
+    expect(tabEnter.defaultPrevented).toBe(true)
+    expect(document.querySelector('.tab.on')?.textContent).toContain('bash · two')
+  })
+})
+
 describe('S-63: App holds at most one overlay', () => {
   it('S-63: Ctrl+K while the appearance panel is open yields the palette, not a stack', async () => {
     render(<App />)

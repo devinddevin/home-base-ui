@@ -539,7 +539,12 @@ export default function App() {
                   onDragOver={e => onTabDragOver(e, t.id)}
                   onDrop={e => onTabDrop(e, t.id)}
                   onClick={() => focusTab(t.id)}
-                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); focusTab(t.id) } }}
+                  onKeyDown={e => {
+                    // keydown on the nested close button bubbles here — let its
+                    // native Enter/Space activation through (review finding)
+                    if (e.target !== e.currentTarget) return
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); focusTab(t.id) }
+                  }}
                   onAuxClick={e => { if (e.button === 1) closeTab(t.id) }}>
                   {st && <StatusDot status={st} />}
                   {t.kind === 'placeholder' && <span className="dot" data-status="exited" />}
