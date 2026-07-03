@@ -113,20 +113,21 @@ describe('S-65: motion tokens + reduced motion', () => {
         expect(seg, `${d.selector} { animation: ${d.value} }`).toMatch(/^[a-z][a-z0-9-]* var\(--dur-[12]\) var\(--ease-out\)$/)
       }
     }
-    for (const d of decls('(?:transition|animation)-(?:duration|delay|timing-function)')) {
-      expect(d.selector, `${d.selector} — motion longhand outside the reduced-motion kill switch`)
-        .toBe('*, *::before, *::after')
-    }
+    // longhands may exist ONLY inside the reduce media block — excise it and
+    // demand the remainder is clean (a top-level `*` rule with the same
+    // selector must NOT satisfy this — review finding on the flat parser)
+    const RM_BLOCK = /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\}\s*\}/
+    const outside = stripped.replace(RM_BLOCK, '')
+    expect(outside, 'motion longhand outside the reduced-motion kill switch')
+      .not.toMatch(/(?:transition|animation)-(?:duration|delay|timing-function)\s*:/)
   })
 
   it('S-65: a prefers-reduced-motion reduce block zeroes every duration', () => {
-    expect(stripped, 'reduced-motion media query').toMatch(/@media \(prefers-reduced-motion: reduce\)/)
-    // the naive block parser flattens @media, so the universal rule surfaces
-    // as its own block — that IS the kill-switch body
-    const rm = blocks.find(b => b.selector === '*, *::before, *::after')
-    expect(rm, 'universal reduced-motion rule').toBeDefined()
-    expect(rm!.body).toMatch(/transition-duration:\s*0\.01ms !important/)
-    expect(rm!.body).toMatch(/animation-duration:\s*0\.01ms !important/)
+    const rm = stripped.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\}\s*\}/)?.[1]
+    expect(rm, 'reduced-motion media query').toBeDefined()
+    expect(rm!).toContain('*, *::before, *::after')
+    expect(rm!).toMatch(/transition-duration:\s*0\.01ms !important/)
+    expect(rm!).toMatch(/animation-duration:\s*0\.01ms !important/)
   })
 })
 

@@ -2,13 +2,14 @@
 // T-16: the single overlay host. S-63 — at most one overlay is open at a
 // time; opening another replaces the first. S-64 — Escape and backdrop click
 // close it, and focus returns to the element focused before it opened.
-// jsdom's <dialog> is a stub (see jsdomDialog.ts), so showModal/close are
+// jsdom's <dialog> is a stub (see testing/jsdomDialog.ts), so showModal/close are
 // polyfilled and Escape is exercised by dispatching a cancelable `cancel`
 // event on the dialog (exactly what the UA fires).
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { installDialogPolyfill } from './jsdomDialog.js'
-import ModalHost, { togglePalette, type OverlayId } from './ModalHost.js'
+import { installDialogPolyfill } from './testing/jsdomDialog.js'
+import ModalHost, { type OverlayId } from './ModalHost.js'
+import { togglePalette } from './App.js'
 
 installDialogPolyfill()
 afterEach(cleanup)

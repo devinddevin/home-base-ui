@@ -8,11 +8,6 @@ import { useEffect, useRef, type ReactNode } from 'react'
 
 export type OverlayId = 'palette' | 'appearance'
 
-/** App's Ctrl+K handler: toggle the palette. Whatever other overlay is up is
- * replaced, never stacked (S-63). */
-export const togglePalette = (open: OverlayId | null): OverlayId | null =>
-  open === 'palette' ? null : 'palette'
-
 interface Props {
   open: OverlayId | null
   onClose: () => void
@@ -42,6 +37,9 @@ export default function ModalHost({ open, onClose, label, children }: Props) {
 
   // onCancel (Escape): preventDefault so the UA doesn't close the dialog
   // itself — the open state stays React-owned and closes via onClose.
+  // onClose: a UA-initiated close that bypasses cancel (Chrome's second
+  // Escape while cancel is prevented, a method="dialog" form) would leave
+  // dialog.open false with React still set — sync back (review finding).
   // onClick: the panel fills the hit area of its children, so a click whose
   // target is the <dialog> itself can only be the backdrop / empty shell.
   return (
@@ -50,6 +48,7 @@ export default function ModalHost({ open, onClose, label, children }: Props) {
       className="modal-host"
       aria-label={label}
       onCancel={e => { e.preventDefault(); onClose() }}
+      onClose={() => { if (isOpen) onClose() }}
       onClick={e => { if (e.target === dialogRef.current) onClose() }}
     >
       {children}

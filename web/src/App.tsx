@@ -4,7 +4,7 @@ import {
   type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor, type TaskRef, type Theme,
 } from './api.js'
 import Appearance from './Appearance.js'
-import ModalHost, { togglePalette, type OverlayId } from './ModalHost.js'
+import ModalHost, { type OverlayId } from './ModalHost.js'
 import { applyTheme, DEFAULT_THEME, PRESETS, resolveInitialTheme, themeIdOf } from './theme.js'
 import { buildActions, contributeActions } from './actions.js'
 import { basename, titleFor } from './format.js'
@@ -22,6 +22,11 @@ import TerminalView from './TerminalView.js'
 
 const PERSIST_DEBOUNCE_MS = 400
 const PERSIST_MAX_WAIT_MS = 1500
+
+/** Ctrl+K policy: toggle the palette; any other overlay is replaced, never
+ * stacked (S-63). Lives here — it's App's keyboard policy, not the host's. */
+export const togglePalette = (open: OverlayId | null): OverlayId | null =>
+  open === 'palette' ? null : 'palette'
 
 const sessionTab = (s: SessionInfo): Tab =>
   ({ kind: 'session', id: s.id, title: titleFor(s.kind, s.cwd) })

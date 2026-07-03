@@ -6,7 +6,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.js'
-import { installDialogPolyfill } from './jsdomDialog.js'
+import { installDialogPolyfill } from './testing/jsdomDialog.js'
 
 installDialogPolyfill()
 
@@ -21,7 +21,10 @@ beforeEach(() => {
     if (url.includes('/api/projects')) return json([])
     if (url.includes('/api/gh')) return json({ connected: false })
     if (url.includes('/api/themes')) return json({ custom: [], oldActive: null })
-    return json({}) // /api/prefs and anything else
+    if (url.includes('/api/prefs')) return json({})
+    // an unknown endpoint means App grew a boot call this stub doesn't model —
+    // fail loudly instead of silently feeding it {} (review finding)
+    throw new Error(`App.test fetch stub: unmodeled URL ${url}`)
   }))
 })
 afterEach(() => {
