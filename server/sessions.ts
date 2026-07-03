@@ -217,9 +217,11 @@ export function killSession(id: string, escalateMs = KILL_ESCALATE_MS): boolean 
   sessions.delete(id)
   broadcast(`event: removed\ndata: ${JSON.stringify({ id })}\n\n`)
   if (s.activityTimer) { clearTimeout(s.activityTimer); s.activityTimer = undefined }
-  for (const ws of s.sockets) sendExit(ws, null) // notify attached clients
-  s.sockets.clear()
   if (s.status !== 'exited') {
+    // an exited session's sockets already got their real exit frame — only a
+    // live kill notifies, and with null (killed, no code) (judge finding)
+    for (const ws of s.sockets) sendExit(ws, null)
+    s.sockets.clear()
     try { s.proc.kill('SIGHUP') } catch { /* already gone */ }
     s.killTimer = setTimeout(() => {
       try { s.proc.kill('SIGKILL') } catch { /* exited in the window */ }

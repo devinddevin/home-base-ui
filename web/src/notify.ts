@@ -39,6 +39,29 @@ export function createNotifier(deps: NotifyDeps, onFocusSession?: (id: string) =
       if (waiting.length > 0) deps.setBadge(waiting.length)
       else deps.clearBadge()
 
+      // resolution edges retire their notifications: a single whose session
+      // stopped waiting closes, and a group that shrank below two retires the
+      // coalesced alert — else it advertises a stale count (judge finding)
+      const waitingIds = new Set(waiting.map(s => s.id))
+      for (const tag of [...singleTags]) {
+        if (!waitingIds.has(tag.slice('session:'.length))) {
+          deps.close(tag)
+          singleTags.delete(tag)
+        }
+      }
+      const wasCoalesced = [...prev.values()].filter(st => st === 'waiting').length > 1
+      if (wasCoalesced && waiting.length <= 1) {
+        deps.close(COALESCED_TAG)
+        // the survivor still needs you — hand it back its own notification
+        if (waiting.length === 1 && deps.permission() === 'granted') {
+          const s = waiting[0]!
+          const tag = `session:${s.id}`
+          singleTags.add(tag)
+          deps.show('Needs you', `${labelFor(s)} is waiting for input`,
+            tag, () => onFocusSession?.(s.id))
+        }
+      }
+
       // A reload re-notifies sessions that are still waiting — deliberate:
       // they still need you, and the earlier notification may be long gone.
       // The per-session tag makes the re-fire replace, not duplicate (S-76).

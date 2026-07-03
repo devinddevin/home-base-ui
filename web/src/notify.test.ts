@@ -115,6 +115,18 @@ describe('S-76: tags, coalescing, and click-through', () => {
     expect(calls.closed).toEqual(['session:a']) // folded into the coalesced one
     expect(calls.shows.at(-1)!.tag).toBe(COALESCED_TAG)
   })
+
+  it('S-76: a shrinking group retires the stale coalesced alert', async () => {
+    const { deps, calls } = fakeDeps('granted')
+    const n = createNotifier(deps)
+    await n.onSessions([session('a', 'waiting'), session('b', 'waiting')]) // coalesced ×2
+    await n.onSessions([session('a', 'running'), session('b', 'waiting')]) // only b left
+    // the "2 sessions" alert is gone; the survivor gets its own back
+    expect(calls.closed).toContain(COALESCED_TAG)
+    expect(calls.shows.at(-1)).toMatchObject({ tag: 'session:b', body: 'Claude Code · alpha is waiting for input' })
+    await n.onSessions([session('a', 'running'), session('b', 'running')]) // all resolved
+    expect(calls.closed.at(-1)).toBe('session:b') // nothing lingers
+  })
 })
 
 describe('S-23: denied or undecided permission degrades quietly', () => {

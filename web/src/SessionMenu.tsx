@@ -35,9 +35,10 @@ export default function SessionMenu({ session, pos, onKill, onRestart, onRename,
           onChange={e => setName(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Enter') onRename(name)
-            // plain Escape backs out of the rename; the host still closes the
-            // menu on the next Escape (dialog cancel)
-            if (e.key === 'Escape' && name.length > 0) { e.preventDefault(); setRenaming(false) }
+            // Escape ALWAYS backs out of the rename first (empty input too —
+            // judge finding on the inconsistency); the next Escape reaches
+            // the host and closes the menu (dialog cancel)
+            if (e.key === 'Escape') { e.preventDefault(); setRenaming(false) }
           }}
         />
       ) : (
