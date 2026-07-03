@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { execFile } from 'node:child_process'
-import { lstat, readdir, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Config } from './config.js'
@@ -174,6 +174,28 @@ export function createProjectsRouter(cfg: Config = CONFIG): Router {
   router.get('/gh', async (_req, res) => {
     res.json({ connected: await ghConnected() })
   })
+  // S-12: serve one specs/*.md file for the preview tab; the client polls
+  // mtime to re-render within the 2 s budget when the file changes on disk.
+  router.get('/projects/:name/spec/:file', async (req, res) => {
+    const { root } = req.query
+    if (root !== undefined && root !== 'home-base' && root !== 'projects') {
+      res.status(400).json({ error: 'root must be home-base or projects' })
+      return
+    }
+    const dir = resolveProjectDir(req.params.name, cfg, root)
+    if (dir === null || !/^[\w.-]+\.md$/.test(req.params.file)) {
+      res.status(400).json({ error: 'invalid project or spec file name' })
+      return
+    }
+    const file = path.join(dir, 'specs', req.params.file)
+    try {
+      const [content, info] = await Promise.all([readFile(file, 'utf8'), stat(file)])
+      res.json({ content, mtime: info.mtimeMs })
+    } catch {
+      res.status(404).json({ error: 'no such spec file' })
+    }
+  })
+
   router.get('/projects/:name', async (req, res) => {
     const { root } = req.query
     if (root !== undefined && root !== 'home-base' && root !== 'projects') {

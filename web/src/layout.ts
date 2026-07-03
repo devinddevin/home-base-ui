@@ -8,6 +8,7 @@ export type { StageLayout, TabDescriptor }
 export type RestoredTab =
   | { kind: 'session'; id: string }
   | { kind: 'project'; name: string; root: ProjectRoot; path: string }
+  | { kind: 'preview'; name: string; root: ProjectRoot; path: string; file: string }
   | { kind: 'placeholder'; spawnKind: SpawnKind; cwd: string }
 
 export interface RestoredLayout {
@@ -25,8 +26,9 @@ const isDescriptor = (d: unknown): d is TabDescriptor => {
   if (typeof d !== 'object' || d === null) return false
   const o = d as Record<string, unknown>
   if (o.kind === 'session') return SPAWN_KINDS.includes(o.spawnKind as string) && typeof o.cwd === 'string'
-  if (o.kind === 'project') {
+  if (o.kind === 'project' || o.kind === 'preview') {
     return typeof o.name === 'string' && typeof o.path === 'string' && ROOTS.includes(o.root as string)
+      && (o.kind === 'project' || typeof o.file === 'string')
   }
   return false
 }
@@ -74,7 +76,7 @@ export function sanitizeLayout(raw: unknown): StageLayout | null {
 export function reconcileLayout(layout: StageLayout, live: SessionInfo[]): RestoredLayout {
   const unclaimed = live.filter(s => s.status !== 'exited')
   const tabs: RestoredTab[] = layout.tabs.map(d => {
-    if (d.kind === 'project') return d
+    if (d.kind !== 'session') return d
     const i = unclaimed.findIndex(s => s.kind === d.spawnKind && s.cwd === d.cwd)
     if (i === -1) return { kind: 'placeholder', spawnKind: d.spawnKind, cwd: d.cwd }
     const [claimed] = unclaimed.splice(i, 1)
@@ -91,7 +93,7 @@ export function reconcileLayout(layout: StageLayout, live: SessionInfo[]): Resto
   }
 }
 
-const projectKey = (d: TabDescriptor) => (d.kind === 'project' ? d.path : d.cwd)
+const projectKey = (d: TabDescriptor) => (d.kind === 'session' ? d.cwd : d.path)
 
 /** Field-wise identity — JSON key order in a stored prefs file is not
  * semantic, so stringify comparison would create false placeholders. */
@@ -101,6 +103,9 @@ const sameDescriptor = (a: TabDescriptor, b: TabDescriptor): boolean => {
   }
   if (a.kind === 'project' && b.kind === 'project') {
     return a.name === b.name && a.root === b.root && a.path === b.path
+  }
+  if (a.kind === 'preview' && b.kind === 'preview') {
+    return a.path === b.path && a.file === b.file
   }
   return false
 }
@@ -166,7 +171,7 @@ export function restoreProjectTabs(
       return
     }
     let restored: RestoredTab
-    if (d.kind === 'project') restored = d
+    if (d.kind !== 'session') restored = d
     else {
       const j = unclaimed.findIndex(s => s.kind === d.spawnKind && s.cwd === d.cwd)
       if (j === -1) restored = { kind: 'placeholder', spawnKind: d.spawnKind, cwd: d.cwd }

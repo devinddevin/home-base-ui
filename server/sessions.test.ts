@@ -26,8 +26,21 @@ describe('commandFor: whitelisted kinds, cwd jailed to home', () => {
   it('S-24: rejects kinds outside the whitelist', () => {
     expect(commandFor({ kind: 'rm' } as never, cfg)).toEqual({ error: 'unknown spawn kind' })
   })
-  it('S-24: rejects cwd outside home', () => {
-    expect(commandFor({ kind: 'bash', cwd: '/etc' }, cfg)).toEqual({ error: 'cwd outside home' })
+  it('S-24: rejects cwd outside the workspace roots', () => {
+    expect(commandFor({ kind: 'bash', cwd: '/etc' }, cfg))
+      .toEqual({ error: 'cwd outside the workspace roots' })
+  })
+  it('S-24/S-13: a projects dir configured outside home is a legitimate root', () => {
+    const outside = fs.mkdtempSync('/tmp/hbui-projroot-')
+    try {
+      const r = commandFor({ kind: 'bash', cwd: outside }, { ...cfg, projectsDir: outside })
+      expect(r).toMatchObject({ cwd: fs.realpathSync(outside) })
+      // ...but only when it IS the configured projects dir
+      expect(commandFor({ kind: 'bash', cwd: outside }, cfg))
+        .toEqual({ error: 'cwd outside the workspace roots' })
+    } finally {
+      fs.rmdirSync(outside)
+    }
   })
   it('S-24: relative cwd resolves against home, not the server process cwd', () => {
     const name = `.hbui-test-reldir-${process.pid}`
@@ -44,7 +57,8 @@ describe('commandFor: whitelisted kinds, cwd jailed to home', () => {
     const link = path.join(cfg.home, `.hbui-test-escape-${process.pid}`)
     fs.symlinkSync('/etc', link)
     try {
-      expect(commandFor({ kind: 'bash', cwd: link }, cfg)).toEqual({ error: 'cwd outside home' })
+      expect(commandFor({ kind: 'bash', cwd: link }, cfg))
+        .toEqual({ error: 'cwd outside the workspace roots' })
     } finally {
       fs.unlinkSync(link)
     }
@@ -53,8 +67,12 @@ describe('commandFor: whitelisted kinds, cwd jailed to home', () => {
     expect(commandFor({ kind: 'bash', cwd: path.join(cfg.home, 'no-such-dir-hbui') }, cfg))
       .toEqual({ error: 'cwd does not exist' })
   })
-  it('S-24: the deferred task kind is still rejected with 400 semantics', () => {
+  it('S-24/S-13: task kind needs a command; with one it runs through bash', () => {
     expect(commandFor({ kind: 'task' }, cfg)).toHaveProperty('error')
+    expect(commandFor({ kind: 'task', command: '  ' }, cfg)).toHaveProperty('error')
+    expect(commandFor({ kind: 'task', command: 'npm test' }, cfg)).toMatchObject({
+      file: 'bash', args: ['-lc', 'npm test'],
+    })
   })
   it('maps bash to a login shell in the requested cwd', () => {
     expect(commandFor({ kind: 'bash', cwd: cfg.home }, cfg))
@@ -67,6 +85,8 @@ describe('commandFor: whitelisted kinds, cwd jailed to home', () => {
       file: path.join(cfg.homeBase, 'bin', 'new-project.sh'),
       args: ['ok-name', 'node-ts'],
       cwd: cfg.home,
+      // S-16: the script scaffolds into the server's configured projects dir
+      env: { PROJECTS_DIR: cfg.projectsDir },
     })
   })
 })

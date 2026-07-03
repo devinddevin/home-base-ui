@@ -5,6 +5,8 @@ export const OVERVIEW = 'overview'
 export type Tab =
   | { kind: 'session'; id: string; title: string }
   | { kind: 'project'; id: string; name: string; root: ProjectRoot; path: string; title: string }
+  // S-12: a specs/*.md markdown preview
+  | { kind: 'preview'; id: string; name: string; root: ProjectRoot; path: string; file: string; title: string }
   // S-7: a saved session whose pty died with the server — confirm to respawn
   | { kind: 'placeholder'; id: string; title: string; spawnKind: SpawnKind; cwd: string }
 

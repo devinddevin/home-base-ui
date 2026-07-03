@@ -9,6 +9,7 @@ import { reconcileLayout, restoreProjectTabs, sanitizeLayout, serializeLayout, t
 import { browserNotifyDeps, createNotifier } from './notify.js'
 import Overview from './Overview.js'
 import Palette from './Palette.js'
+import Preview from './Preview.js'
 import { projectTabId } from './ProjectBits.js'
 import ProjectHome from './ProjectHome.js'
 import { createSessionStore } from './sessionStore.js'
@@ -23,6 +24,10 @@ const sessionTab = (s: SessionInfo): Tab =>
   ({ kind: 'session', id: s.id, title: titleFor(s.kind, s.cwd) })
 const projectTab = (p: { name: string; root: ProjectInfo['root']; path: string }): Tab =>
   ({ kind: 'project', id: projectTabId(p.path), name: p.name, root: p.root, path: p.path, title: `${p.name} ⌂` })
+const previewTab = (p: { name: string; root: ProjectInfo['root']; path: string; file: string }): Tab => ({
+  kind: 'preview', id: `prev:${p.path}:${p.file}`,
+  name: p.name, root: p.root, path: p.path, file: p.file, title: `${p.file} ¶`,
+})
 
 export default function App() {
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
@@ -47,12 +52,14 @@ export default function App() {
   }
   const descriptorOf = (t: Tab): TabDescriptor | null => {
     if (t.kind === 'project') return { kind: 'project', name: t.name, root: t.root, path: t.path }
+    if (t.kind === 'preview') return { kind: 'preview', name: t.name, root: t.root, path: t.path, file: t.file }
     if (t.kind === 'placeholder') return { kind: 'session', spawnKind: t.spawnKind, cwd: t.cwd }
     const meta = sessionMeta.current.get(t.id)
     return meta ? { kind: 'session', spawnKind: meta.kind, cwd: meta.cwd } : null
   }
   const toTab = (rt: RestoredTab, byId: Map<string, SessionInfo>): Tab => {
     if (rt.kind === 'project') return projectTab(rt)
+    if (rt.kind === 'preview') return previewTab(rt)
     if (rt.kind === 'session') {
       const s = byId.get(rt.id)
       return s ? sessionTab(s) : { kind: 'session', id: rt.id, title: rt.id }
@@ -222,6 +229,42 @@ export default function App() {
       setError(String(e))
     }
   }
+  // S-12: open (or focus) a spec preview tab.
+  const openPreview = (p: { name: string; root: ProjectInfo['root']; path: string }, file: string) =>
+    dispatch({ type: 'open', tab: previewTab({ ...p, file }) })
+  // S-13: a task run comes back as a session — surface its terminal.
+  const openTaskSession = (s: SessionInfo) => {
+    rememberSessions([s])
+    dispatch({ type: 'open', tab: sessionTab(s) })
+  }
+  // S-16: scaffold a new project in a visible terminal; the Overview refreshes
+  // when it exits (see the scaffold-exit effect below).
+  const newProject = async (name: string, stack: string) => {
+    try {
+      const res = await fetch('/api/sessions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'scaffold', name, stack }),
+      })
+      if (!res.ok) throw new Error((await res.json()).error ?? `scaffold: ${res.status}`)
+      const s = await res.json() as SessionInfo
+      rememberSessions([s])
+      dispatch({ type: 'open', tab: sessionTab(s) })
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+  // S-16: when a scaffold session exits, the new project appears on the Overview.
+  const prevStatuses = useRef(new Map<string, string>())
+  useEffect(() => {
+    for (const s of sessions) {
+      if (s.kind === 'scaffold' && s.status === 'exited'
+        && prevStatuses.current.get(s.id) !== 'exited') {
+        getProjects().then(setProjects).catch(() => {})
+      }
+    }
+    prevStatuses.current = new Map(sessions.map(s => [s.id, s.status]))
+  }, [sessions])
   // S-7: the ONLY path that revives a dead session — an explicit click.
   const respawn = async (tab: Tab & { kind: 'placeholder' }) => {
     try {
@@ -248,6 +291,27 @@ export default function App() {
       : [{ id: 'split:right', title: 'Split — move tab right', run: () => splitRight(stageRef.current.activeTab) }]
   }), [])
 
+  // S-10/S-12/S-16: the palette actions T-9 owed to this story — spec preview
+  // per tracked project, and the new-project flow.
+  const projectsRef = useRef<ProjectInfo[]>([])
+  projectsRef.current = projects ?? []
+  useEffect(() => contributeActions(() => [
+    {
+      id: 'new-project',
+      title: 'New project — scaffold with new-project.sh',
+      run: () => {
+        dispatch({ type: 'focus', id: OVERVIEW })
+        setShowNewProject(true)
+      },
+    },
+    ...projectsRef.current.filter(p => p.phase !== 'untracked').map(p => ({
+      id: `preview:${p.path}`,
+      title: `${p.name} — open spec preview`,
+      run: () => openPreview(p, 'SPEC.md'),
+    })),
+  ]), [])
+  const [showNewProject, setShowNewProject] = useState(false)
+
   // S-11: dragging a tab to the right stage edge splits.
   const onStageDragOver = (e: DragEvent) => {
     if (!e.dataTransfer.types.includes('text/tab-id')) return
@@ -273,7 +337,17 @@ export default function App() {
     if (t.kind === 'project') {
       return (
         <div key={t.id} className="ph-host" hidden={t.id !== shownId}>
-          <ProjectHome name={t.name} root={t.root} ghConnected={ghUp} onSpawn={spawn} />
+          <ProjectHome
+            name={t.name} root={t.root} path={t.path} ghConnected={ghUp}
+            onSpawn={spawn} onOpenPreview={openPreview} onOpenTaskSession={openTaskSession}
+          />
+        </div>
+      )
+    }
+    if (t.kind === 'preview') {
+      return (
+        <div key={t.id} className="ph-host" hidden={t.id !== shownId}>
+          <Preview name={t.name} root={t.root} file={t.file} />
         </div>
       )
     }
@@ -345,6 +419,9 @@ export default function App() {
                   onSpawn={spawn}
                   onOpenSession={openSession}
                   onOpenProject={openProject}
+                  onNewProject={newProject}
+                  newProjectOpen={showNewProject}
+                  onNewProjectToggle={setShowNewProject}
                 />
               )}
               {leftTabs.map(t => paneView(t, stage.activeLeft))}

@@ -156,6 +156,25 @@ describe('S-4: GET /api/projects/:name serves exactly the scanned roots', () => 
     expect(resolveProjectDir('app', cfg, 'home-base')).toBeNull()
   })
 
+  it('S-12: spec files are served with content + mtime; traversal rejected', async () => {
+    writeFileSync(path.join(app, 'specs', 'SPEC.md'), '# Spec\n\n- **S-1** — thing.\n')
+    const server: http.Server = express().use('/api', createProjectsRouter(cfg)).listen(0, '127.0.0.1')
+    await new Promise(r => server.once('listening', r))
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    try {
+      const ok = await fetch(`${base}/api/projects/app/spec/SPEC.md?root=projects`)
+      expect(ok.status).toBe(200)
+      const body = await ok.json()
+      expect(body.content).toContain('- **S-1**')
+      expect(typeof body.mtime).toBe('number')
+
+      expect((await fetch(`${base}/api/projects/app/spec/nope.md?root=projects`)).status).toBe(404)
+      expect((await fetch(`${base}/api/projects/app/spec/%2e%2e%2fa.md?root=projects`)).status)
+        .toBeGreaterThanOrEqual(400)
+      expect((await fetch(`${base}/api/projects/app/spec/SPEC.txt?root=projects`)).status).toBe(400)
+    } finally { server.close() }
+  })
+
   it('S-4/S-21: the route answers 200 for real projects, 400/404 otherwise', async () => {
     const server: http.Server = express().use('/api', createProjectsRouter(cfg)).listen(0, '127.0.0.1')
     await new Promise(r => server.once('listening', r))

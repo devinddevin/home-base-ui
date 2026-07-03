@@ -10,10 +10,11 @@ export type SpawnKind = 'bash' | 'claude' | 'task' | 'scaffold'
 export type SessionStatus = 'running' | 'waiting' | 'idle' | 'exited'
 
 /** S-11: one persisted tab — sessions by what they ran and where, projects
- * by identity. Stored under the `layout` key of GET/PUT /api/prefs. */
+ * and spec previews by identity. Stored under the `layout` key of prefs. */
 export type TabDescriptor =
   | { kind: 'session'; spawnKind: SpawnKind; cwd: string }
   | { kind: 'project'; name: string; root: ProjectRoot; path: string }
+  | { kind: 'preview'; name: string; root: ProjectRoot; path: string; file: string }
 
 /** S-11: the stage arrangement — descriptors, right-pane membership by
  * index, and the active tab. `projects` snapshots each project's own
@@ -60,6 +61,21 @@ export interface IssueRef { number: number; title: string }
 export interface ProjectIssues { curated: boolean; list: IssueRef[] }
 
 export interface CommitRef { hash: string; subject: string; age: string }
+
+/** S-13: one runnable task — guardrails.json command or package.json script. */
+export interface TaskDef {
+  id: string
+  title: string
+  command: string
+  source: 'guardrails' | 'npm'
+}
+
+/** S-13: outcome of the task's most recent run (in-memory). */
+export interface TaskResult {
+  exitCode: number | null
+  durationMs: number
+  at: number
+}
 
 /** Everything the project-homepage tab renders in one response (S-4, S-21). */
 export interface ProjectHome {

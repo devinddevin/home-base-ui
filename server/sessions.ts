@@ -16,32 +16,49 @@ export interface SpawnRequest {
   cwd?: string
   name?: string
   stack?: string
+  command?: string
   cols?: number
   rows?: number
 }
 
 export function commandFor(
   req: SpawnRequest, cfg: Config = CONFIG,
-): { file: string; args: string[]; cwd: string } | { error: string } {
-  // Jail must hold against symlinks and relative paths: anchor to home, then
-  // compare realpaths so a link under $HOME can't point the session outside it.
+): { file: string; args: string[]; cwd: string; env?: Record<string, string> } | { error: string } {
+  // Jail must hold against symlinks and relative paths: anchor to the
+  // workspace roots (home, plus the configured projects dir — which may
+  // legitimately live outside $HOME), comparing realpaths so a link can't
+  // point the session outside them.
   let cwd: string
-  let home: string
   try {
-    home = fs.realpathSync(cfg.home)
     cwd = fs.realpathSync(path.resolve(cfg.home, req.cwd ?? cfg.home))
   } catch {
     return { error: 'cwd does not exist' }
   }
-  if (cwd !== home && !cwd.startsWith(home + path.sep)) return { error: 'cwd outside home' }
+  const roots: string[] = []
+  for (const root of [cfg.home, cfg.projectsDir]) {
+    try { roots.push(fs.realpathSync(root)) } catch { /* unconfigured root */ }
+  }
+  if (!roots.some(r => cwd === r || cwd.startsWith(r + path.sep))) {
+    return { error: 'cwd outside the workspace roots' }
+  }
   switch (req.kind) {
     case 'bash': return { file: 'bash', args: ['-l'], cwd }
     case 'claude': return { file: 'claude', args: [], cwd }
-    case 'task': return { error: 'task sessions land with the tasks API' }
+    case 'task':
+      // S-13: task terminals run one command; only the tasks API sends these
+      return typeof req.command === 'string' && req.command.trim().length > 0
+        ? { file: 'bash', args: ['-lc', req.command], cwd }
+        : { error: 'task sessions need a command (use the tasks API)' }
     case 'scaffold': {
       const err = validateNewProject(req.name, req.stack)
       if (err) return { error: err }
-      return { file: path.join(cfg.homeBase, 'bin', 'new-project.sh'), args: [req.name!, req.stack!], cwd: cfg.home }
+      return {
+        file: path.join(cfg.homeBase, 'bin', 'new-project.sh'),
+        args: [req.name!, req.stack!],
+        cwd: cfg.home,
+        // S-16: the script scaffolds into the server's configured projects dir
+        env: { PROJECTS_DIR: cfg.projectsDir },
+      }
     }
     default: return { error: 'unknown spawn kind' }
   }
@@ -90,22 +107,28 @@ export function listSessions(): SessionInfo[] {
   return [...sessions.values()].map(infoOf)
 }
 
-export const sessionsRouter = Router()
+/** S-13: the tasks API needs to know when its task sessions finish. */
+type ExitListener = (info: { id: string; exitCode: number | null }) => void
+const exitListeners: ExitListener[] = []
+export function onSessionExit(cb: ExitListener): void {
+  exitListeners.push(cb)
+}
 
-sessionsRouter.get('/sessions', (_req, res) => res.json(listSessions()))
-
-sessionsRouter.post('/sessions', (req, res) => {
-  const spawnReq = req.body as SpawnRequest
-  const cmd = commandFor(spawnReq)
-  if ('error' in cmd) return res.status(400).json({ error: cmd.error })
+/** Programmatic spawn — the POST route and the tasks API share it. */
+export function spawnSessionProc(
+  spawnReq: SpawnRequest, cfg: Config = CONFIG,
+): { session: SessionInfo } | { error: string } {
+  const cmd = commandFor(spawnReq, cfg)
+  if ('error' in cmd) return { error: cmd.error }
   let proc: pty.IPty
   try {
     proc = pty.spawn(cmd.file, cmd.args, {
       cwd: cmd.cwd, cols: spawnReq.cols ?? 80, rows: spawnReq.rows ?? 24,
-      name: 'xterm-256color', env: process.env as Record<string, string>,
+      name: 'xterm-256color',
+      env: { ...(process.env as Record<string, string>), ...cmd.env },
     })
   } catch (e) {
-    return res.status(400).json({ error: `spawn failed: ${(e as Error).message}` })
+    return { error: `spawn failed: ${(e as Error).message}` }
   }
   const session: Session = {
     id: randomUUID(), kind: spawnReq.kind, cwd: cmd.cwd, status: 'running', proc,
@@ -125,6 +148,7 @@ sessionsRouter.post('/sessions', (req, res) => {
     session.exitCode = exitCode
     setStatus(session, 'exited')
     for (const ws of session.sockets) sendExit(ws, exitCode)
+    for (const cb of exitListeners) cb({ id: session.id, exitCode })
     // Lifecycle policy (deferred here from T-3): keep recent exited sessions
     // for scrollback, drop the oldest beyond the cap so buffers are freed.
     const exited = [...sessions.values()].filter(s => s.status === 'exited')
@@ -133,7 +157,17 @@ sessionsRouter.post('/sessions', (req, res) => {
       broadcast(`event: removed\ndata: ${JSON.stringify({ id: old.id })}\n\n`)
     }
   })
-  res.status(201).json({ id: session.id, kind: session.kind, cwd: session.cwd, status: session.status })
+  return { session: infoOf(session) }
+}
+
+export const sessionsRouter = Router()
+
+sessionsRouter.get('/sessions', (_req, res) => res.json(listSessions()))
+
+sessionsRouter.post('/sessions', (req, res) => {
+  const result = spawnSessionProc(req.body as SpawnRequest)
+  if ('error' in result) return res.status(400).json({ error: result.error })
+  res.status(201).json(result.session)
 })
 
 /** Live session-event stream (SSE): a snapshot on connect, then every status change. */
