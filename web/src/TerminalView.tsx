@@ -64,6 +64,12 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
               done = true
               term.write(`\r\n\x1b[2m[exited: ${msg.code}]\x1b[0m\r\n`)
             }
+            if (msg.type === 'cleared') {
+              // S-71: the server dropped its buffer — mirror it and resume
+              // offset accounting at the new stream start
+              offset = typeof msg.total === 'number' ? msg.total : offset
+              term.reset()
+            }
             if (msg.type === 'error') {
               done = true
               term.write(`\r\n\x1b[31m[${msg.message}]\x1b[0m\r\n`)

@@ -54,3 +54,17 @@ describe('S-6: OutputBuffer keeps at least 5000 lines through eviction', () => {
     expect(buf.start + buf.readFrom(0).length).toBe(buf.total)
   })
 })
+
+describe('S-71: clear empties the buffer without rewinding offsets', () => {
+  it('S-71: cleared bytes never replay; new output resumes at the same stream', () => {
+    const buf = new OutputBuffer({ cap: 1_000_000, minLines: 5000, hardCap: 8_000_000 })
+    buf.push(Buffer.from('secret scrollback\n'))
+    const totalBefore = buf.total
+    buf.clear()
+    expect(buf.readFrom(0).length).toBe(0)
+    expect(buf.total).toBe(totalBefore) // offsets stay monotonic
+    expect(buf.start).toBe(totalBefore) // clear looks like eviction
+    buf.push(Buffer.from('after\n'))
+    expect(buf.readFrom(0).toString()).toBe('after\n')
+  })
+})

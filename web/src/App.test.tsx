@@ -44,11 +44,11 @@ describe('S-66: the strip keeps the active tab in view', () => {
   it('S-66: focusing a tab scrolls .tab.on into view', async () => {
     stubFetch(TWO_TABS)
     render(<App />)
-    const tab = (await screen.findByText('bash · two')).closest('.tab')!
+    const tab = (await screen.findByText('Terminal · two')).closest('.tab')!
     const spy = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
     spy.mockClear()
     fireEvent.click(tab)
-    expect(document.querySelector('.tab.on')?.textContent).toContain('bash · two')
+    expect(document.querySelector('.tab.on')?.textContent).toContain('Terminal · two')
     expect(spy).toHaveBeenCalledWith({ inline: 'nearest', block: 'nearest' })
   })
 
@@ -68,15 +68,15 @@ describe('S-67: middle-click closes a tab', () => {
   it('S-67: auxclick with the middle button closes; other buttons do not', async () => {
     stubFetch(TWO_TABS)
     render(<App />)
-    const tab = (await screen.findByText('bash · one')).closest('.tab')!
+    const tab = (await screen.findByText('Terminal · one')).closest('.tab')!
     // testing-library has no auxClick helper — dispatch the real event
     const aux = (button: number) =>
       fireEvent(tab, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button }))
     aux(2) // right button: not a close
-    expect(screen.queryByText('bash · one')).toBeTruthy()
+    expect(screen.queryByText('Terminal · one')).toBeTruthy()
     aux(1)
-    expect(screen.queryByText('bash · one')).toBeNull()
-    expect(screen.queryByText('bash · two')).toBeTruthy()
+    expect(screen.queryByText('Terminal · one')).toBeNull()
+    expect(screen.queryByText('Terminal · two')).toBeTruthy()
   })
 })
 
@@ -84,7 +84,7 @@ describe('S-67: the nested close button stays keyboard-activatable', () => {
   it('S-67: Enter on the ✕ is not swallowed by the tab keydown handler', async () => {
     stubFetch(TWO_TABS)
     render(<App />)
-    const tab = (await screen.findByText('bash · one')).closest('.tab')!
+    const tab = (await screen.findByText('Terminal · one')).closest('.tab')!
     const x = tab.querySelector('.x')!
     // the UA turns Enter-on-a-button into a click; a preventDefault bubbling
     // up to the tab's handler would cancel that activation (review finding)
@@ -92,27 +92,27 @@ describe('S-67: the nested close button stays keyboard-activatable', () => {
     fireEvent(x, enter)
     expect(enter.defaultPrevented).toBe(false)
     fireEvent.click(x) // the activation the UA would synthesize
-    expect(screen.queryByText('bash · one')).toBeNull()
+    expect(screen.queryByText('Terminal · one')).toBeNull()
     // Enter on the tab itself still activates the tab (and eats the keydown)
-    const tabTwo = (await screen.findByText('bash · two')).closest('.tab')!
+    const tabTwo = (await screen.findByText('Terminal · two')).closest('.tab')!
     const tabEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
     fireEvent(tabTwo, tabEnter)
     expect(tabEnter.defaultPrevented).toBe(true)
-    expect(document.querySelector('.tab.on')?.textContent).toContain('bash · two')
+    expect(document.querySelector('.tab.on')?.textContent).toContain('Terminal · two')
   })
 
   it('S-68: Delete on a focused tab closes it (APG tabs keyboard path)', async () => {
     stubFetch(TWO_TABS)
     render(<App />)
-    const tab = (await screen.findByText('bash · one')).closest('.tab')!
+    const tab = (await screen.findByText('Terminal · one')).closest('.tab')!
     fireEvent.keyDown(tab, { key: 'Delete' })
-    expect(screen.queryByText('bash · one')).toBeNull()
-    expect(screen.queryByText('bash · two')).toBeTruthy()
+    expect(screen.queryByText('Terminal · one')).toBeNull()
+    expect(screen.queryByText('Terminal · two')).toBeTruthy()
     // DOM focus follows the selection — the focused element unmounted, and
     // keyboard users must not be dumped on <body> (judge finding)
     await vi.waitFor(() => {
       expect(document.activeElement?.className).toContain('tab')
-      expect(document.activeElement?.textContent).toContain('bash · two')
+      expect(document.activeElement?.textContent).toContain('Terminal · two')
     })
   })
 })

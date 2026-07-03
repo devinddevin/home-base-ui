@@ -109,7 +109,7 @@ describe('S-69: every icon-only button in the chrome has an aria-label', () => {
 
   it('S-69: activity bar, tab close — all named; their icons decorative', async () => {
     const { container } = render(<App />)
-    await screen.findByText('bash · one') // restore ran; the strip has a tab
+    await screen.findByText('Terminal · one') // restore ran; the strip has a tab
     const buttons = [...container.querySelectorAll('button')]
     const iconOnly = buttons.filter(b => b.textContent!.trim() === '')
     expect(iconOnly.length).toBeGreaterThanOrEqual(5) // 4 activity buttons + tab ✕
@@ -120,7 +120,7 @@ describe('S-69: every icon-only button in the chrome has an aria-label', () => {
       }
     }
     // S-69's named close affordance: the ✕ names its tab
-    fireEvent.click(screen.getByLabelText('Close bash · one'))
-    expect(screen.queryByText('bash · one')).toBeNull()
+    fireEvent.click(screen.getByLabelText('Close Terminal · one'))
+    expect(screen.queryByText('Terminal · one')).toBeNull()
   })
 })

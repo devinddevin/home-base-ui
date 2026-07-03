@@ -8,6 +8,7 @@ import { WebSocketServer, WebSocket } from 'ws'
 import type { Config } from './config.js'
 import { CONFIG } from './config.js'
 import { OutputBuffer } from './buffer.js'
+import { createOscParser } from './osc.js'
 import { validateNewProject } from './projects.js'
 import type { SessionInfo, SpawnKind } from './types.js'
 
@@ -73,17 +74,24 @@ interface Session {
   buffer: OutputBuffer
   sockets: Set<WebSocket>
   exitCode: number | null
+  title: string | null // S-73: OSC 0/2
+  name: string | null // S-72: manual rename
+  lastOutputAt: number | null // S-74
+  killTimer?: ReturnType<typeof setTimeout> // S-70: SIGHUP→SIGKILL escalation
+  activityTimer?: ReturnType<typeof setTimeout> // S-74: throttled broadcast
 }
 
 const sessions = new Map<string, Session>()
 
 const REPLAY_CHUNK = 256 * 1024
 const EXITED_RETAIN = 20
+const ACTIVITY_THROTTLE_MS = 500
 
 // S-5/S-8 ride on this channel — status changes push here, nobody polls.
 const eventClients = new Set<Response>()
 
-const infoOf = ({ id, kind, cwd, status }: Session): SessionInfo => ({ id, kind, cwd, status })
+const infoOf = ({ id, kind, cwd, status, title, name, lastOutputAt }: Session): SessionInfo =>
+  ({ id, kind, cwd, status, title, name, lastOutputAt })
 
 function broadcast(frame: string): void {
   for (const res of eventClients) res.write(frame)
@@ -139,22 +147,55 @@ export function spawnSessionProc(
   const session: Session = {
     id: randomUUID(), kind: spawnReq.kind, cwd: cmd.cwd, status: 'running', proc,
     buffer: new OutputBuffer(), sockets: new Set(), exitCode: null,
+    title: null, name: null, lastOutputAt: null,
   }
   sessions.set(session.id, session)
   // The tree renders from the SSE mirror (S-5), so creation must push too.
   broadcastSession(session)
+  // S-73: program-set titles and cwd updates ride the same output stream.
+  const osc = createOscParser({
+    onTitle: t => {
+      const title = t.length > 0 ? t : null
+      if (title === session.title || !sessions.has(session.id)) return
+      session.title = title
+      broadcastSession(session)
+    },
+    onCwd: p => {
+      if (p === session.cwd || !sessions.has(session.id)) return
+      session.cwd = p
+      broadcastSession(session)
+    },
+  })
   // One pty subscription per session: the buffer is the source of truth for
   // replay (S-6/S-22); attached sockets get the same bytes live.
   proc.onData(d => {
     const b = Buffer.from(d, 'utf8')
     session.buffer.push(b)
     for (const ws of session.sockets) if (ws.readyState === WebSocket.OPEN) ws.send(b)
+    osc.feed(b)
+    // S-74: stamp activity; broadcast at most once per throttle window so a
+    // chatty build doesn't turn the SSE stream into a firehose
+    session.lastOutputAt = Date.now()
+    if (!session.activityTimer) {
+      session.activityTimer = setTimeout(() => {
+        session.activityTimer = undefined
+        if (sessions.has(session.id) && session.status !== 'exited') broadcastSession(session)
+      }, ACTIVITY_THROTTLE_MS)
+      session.activityTimer.unref?.()
+    }
   })
   proc.onExit(({ exitCode }) => {
+    // a kill in flight (S-70) may have escalation pending and the session
+    // already out of the registry — clean up, but never resurrect it on SSE
+    if (session.killTimer) { clearTimeout(session.killTimer); session.killTimer = undefined }
+    if (session.activityTimer) { clearTimeout(session.activityTimer); session.activityTimer = undefined }
     session.exitCode = exitCode
-    setStatus(session, 'exited')
+    const removed = !sessions.has(session.id)
+    if (removed) session.status = 'exited'
+    else setStatus(session, 'exited')
     for (const ws of session.sockets) sendExit(ws, exitCode)
     for (const cb of exitListeners) cb({ id: session.id, exitCode })
+    if (removed) return
     // Lifecycle policy (deferred here from T-3): keep recent exited sessions
     // for scrollback, drop the oldest beyond the cap so buffers are freed.
     const exited = [...sessions.values()].filter(s => s.status === 'exited')
@@ -164,6 +205,27 @@ export function spawnSessionProc(
     }
   })
   return { session: infoOf(session) }
+}
+
+/** S-70: kill = remove now, SIGHUP the pty, SIGKILL if it lingers past the
+ * escalation window. Exported so tests can shrink the window; the DELETE
+ * route uses the spec's 3 s. Returns false for an unknown id. */
+export const KILL_ESCALATE_MS = 3000
+export function killSession(id: string, escalateMs = KILL_ESCALATE_MS): boolean {
+  const s = sessions.get(id)
+  if (!s) return false
+  sessions.delete(id)
+  broadcast(`event: removed\ndata: ${JSON.stringify({ id })}\n\n`)
+  for (const ws of s.sockets) sendExit(ws, null) // notify attached clients
+  s.sockets.clear()
+  if (s.status !== 'exited') {
+    try { s.proc.kill('SIGHUP') } catch { /* already gone */ }
+    s.killTimer = setTimeout(() => {
+      try { s.proc.kill('SIGKILL') } catch { /* exited in the window */ }
+    }, escalateMs)
+    s.killTimer.unref?.()
+  }
+  return true
 }
 
 export const sessionsRouter = Router()
@@ -181,6 +243,37 @@ sessionsRouter.post('/sessions', (req, res) => {
   const result = spawnSessionProc(spawnReq)
   if ('error' in result) return res.status(400).json({ error: result.error })
   res.status(201).json(result.session)
+})
+
+// S-70: kill — the route wraps killSession with the spec's escalation window
+sessionsRouter.delete('/sessions/:id', (req, res) => {
+  if (!killSession(req.params.id)) return res.status(404).json({ error: 'unknown session' })
+  res.json({ ok: true })
+})
+
+// S-72: manual rename — wins over OSC titles for the session's lifetime;
+// an empty string clears the rename (back to derived labels)
+sessionsRouter.patch('/sessions/:id', (req, res) => {
+  const s = sessions.get(req.params.id)
+  if (!s) return res.status(404).json({ error: 'unknown session' })
+  const raw = (req.body as { name?: unknown } | undefined)?.name
+  if (typeof raw !== 'string') return res.status(400).json({ error: 'name must be a string' })
+  const name = raw.trim().slice(0, 80)
+  s.name = name.length > 0 ? name : null
+  broadcastSession(s)
+  res.json(infoOf(s))
+})
+
+// S-71: clear buffer — server-side, so a later reattach can't replay the
+// cleared scrollback; attached clients get a control frame to reset their
+// terminal and resume offset accounting at the new stream start
+sessionsRouter.post('/sessions/:id/clear', (req, res) => {
+  const s = sessions.get(req.params.id)
+  if (!s) return res.status(404).json({ error: 'unknown session' })
+  s.buffer.clear()
+  const frame = JSON.stringify({ type: 'cleared', total: s.buffer.total })
+  for (const ws of s.sockets) if (ws.readyState === WebSocket.OPEN) ws.send(frame)
+  res.json({ ok: true })
 })
 
 /** Live session-event stream (SSE): a snapshot on connect, then every status change. */

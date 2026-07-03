@@ -72,9 +72,12 @@
   --r-xs: calc(var(--radius) * 0.4);
   --r-pill: 999px;
   /* S-65 motion scale — the only duration/easing values transitions and
-   * animations may read (designTokens.test.ts enforces it) */
+   * animations may read (designTokens.test.ts enforces it). --dur-pulse is
+   * the one looping tier (S-74's attention pulse); the reduce block kills it
+   * like everything else. */
   --dur-1: 100ms;
   --dur-2: 160ms;
+  --dur-pulse: 1200ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --font-ui: system-ui, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
@@ -168,6 +171,16 @@
 .dot[data-status='idle'] { background: var(--idle); }
 .dot[data-status='exited'] { background: transparent; border: 1px solid var(--idle); }
 .dot[data-status='dirty'] { background: var(--warn); width: 6px; height: 6px; }
+/* S-74/S-75: a waiting session breathes — the reduce block stills it */
+.dot[data-status='waiting'] { animation: dot-pulse var(--dur-pulse) var(--ease-out) infinite alternate; }
+@keyframes dot-pulse {
+  from { box-shadow: 0 0 2px var(--warn-glow); opacity: 0.65; }
+  to { box-shadow: 0 0 8px var(--warn-glow); opacity: 1; }
+}
+/* S-74: unseen output on a non-visible session — the accent (not a status
+ * color) so it reads as "something happened", not "something's wrong" */
+.act-dot { width: 5px; height: 5px; border-radius: var(--r-pill); display: inline-block;
+  flex: none; background: var(--accent); box-shadow: 0 0 4px var(--accent-glow); }
 
 /* stage */
 .stage { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg0); }
@@ -230,6 +243,13 @@
   border-top: 1px solid var(--border); color: var(--dimmer); font-size: var(--fs-0); align-items: center; }
 .statusbar .ok { color: var(--ok); display: inline-flex; align-items: center; gap: 4px; }
 .statusbar .warn { color: var(--warn); }
+/* S-75: the waiting control is a real button — same text metrics as its
+ * span siblings, hover affordance only */
+.statusbar button.needs-you { display: inline-flex; align-items: center; gap: 4px;
+  background: none; border: none; padding: 0; margin: 0; font: inherit;
+  color: var(--warn); cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out); }
+.statusbar button.needs-you:hover { color: var(--bright); }
 .statusbar .right { margin-left: auto; }
 
 /* Overview tab (T-7) — mockup home-hybrid.html screen 1 */
@@ -354,6 +374,23 @@
 /* the panel's viewport offset is positioning, not spacing rhythm — top,
  * not padding, so it stays outside the S-60 grid by nature (judge finding) */
 .modal-host > * { position: relative; top: 12vh; }
+/* S-71: the session context menu rides the host but anchors to the invoking
+ * pointer (inline left/top), not the overlay column */
+.modal-host > .ctx { position: fixed; top: 0; left: 0; }
+.ctx { width: 220px; padding: 4px; background: var(--surface-3); color: var(--text);
+  border: 1px solid var(--border-card); border-radius: var(--radius);
+  box-shadow: var(--shadow-2); display: flex; flex-direction: column; }
+.ctx-hd { padding: 4px 8px; font-size: var(--fs-0); color: var(--dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx button { display: block; width: 100%; text-align: left; padding: 4px 8px;
+  background: none; border: none; color: var(--text); font: inherit;
+  font-size: var(--fs-2); border-radius: var(--r-sm); cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out); }
+.ctx button:hover { background: var(--on-bg); }
+.ctx button.danger { color: var(--bad); }
+.ctx input { margin: 4px; padding: 4px 8px; background: var(--bg0); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--r-sm); font: inherit;
+  font-size: var(--fs-2); }
 .modal-host[open] { display: grid; justify-items: center; align-content: start;
   animation: overlay-in var(--dur-2) var(--ease-out); }
 /* ::backdrop can't read :root custom properties in every browser — the

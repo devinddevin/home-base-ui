@@ -70,6 +70,17 @@ export class OutputBuffer {
     return this.lines - this.chunkLines[0]! >= this.limits.minLines
   }
 
+  /** S-71 Clear: drop every buffered byte but keep the absolute offset
+   * monotonic — attached clients track stream offsets, so clearing must
+   * look like eviction (start jumps to total), never like a rewind. */
+  clear(): void {
+    this.chunks = []
+    this.chunkLines = []
+    this.size = 0
+    this.lines = 0
+    this.startOffset = this.total
+  }
+
   /** Buffered bytes from absolute offset `offset`, clamped to what survives. */
   readFrom(offset: number): Buffer {
     const from = Math.min(Math.max(offset, this.startOffset), this.total)

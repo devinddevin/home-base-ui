@@ -110,7 +110,10 @@ describe('S-65: motion tokens + reduced motion', () => {
     expect(ds.length, 'overlay entrance animates').toBeGreaterThan(0)
     for (const d of ds) {
       for (const seg of d.value.split(',').map(s => s.trim())) {
-        expect(seg, `${d.selector} { animation: ${d.value} }`).toMatch(/^[a-z][a-z0-9-]* var\(--dur-[12]\) var\(--ease-out\)$/)
+        // --dur-pulse is the one looping tier (S-74 attention pulse); loops
+        // must say `infinite alternate` so they breathe instead of snapping
+        expect(seg, `${d.selector} { animation: ${d.value} }`)
+          .toMatch(/^[a-z][a-z0-9-]* (?:var\(--dur-[12]\) var\(--ease-out\)|var\(--dur-pulse\) var\(--ease-out\) infinite alternate)$/)
       }
     }
     // longhands may exist ONLY inside the reduce media block — excise it and
