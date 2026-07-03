@@ -1,6 +1,45 @@
+import { useState } from 'react'
 import { PHASES, type ProjectInfo, type SessionInfo, type SpawnKind } from './api.js'
 import { phaseIndex, ProjectActions, ProjectMeta } from './ProjectBits.js'
 import { titleFor } from './format.js'
+
+const STACKS = ['node-ts', 'python', 'rust', 'generic']
+
+/** S-16: the "+ New project" card — name + stack, runs new-project.sh in a
+ * visible scaffold terminal. */
+function NewProjectCard({ open, onToggle, onSubmit }: {
+  open: boolean
+  onToggle: (open: boolean) => void
+  onSubmit: (name: string, stack: string) => void
+}) {
+  const [name, setName] = useState('')
+  const [stack, setStack] = useState(STACKS[0]!)
+  if (!open) {
+    return (
+      <button className="ov-card ov-new" onClick={() => onToggle(true)}>+ New project</button>
+    )
+  }
+  const valid = /^[a-z0-9][a-z0-9-]{0,49}$/.test(name)
+  return (
+    <div className="ov-card ov-new-form">
+      <div className="hd"><span className="nm">New project</span></div>
+      <input
+        autoFocus placeholder="name (lowercase, digits, dashes)" value={name}
+        onChange={e => setName(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter' && valid) { onSubmit(name, stack); onToggle(false) } }}
+      />
+      <select value={stack} onChange={e => setStack(e.target.value)}>
+        {STACKS.map(s => <option key={s} value={s}>{s}</option>)}
+      </select>
+      <div className="row">
+        <button disabled={!valid} onClick={() => { onSubmit(name, stack); onToggle(false) }}>
+          ▶ Scaffold
+        </button>
+        <button className="ghost" onClick={() => onToggle(false)}>cancel</button>
+      </div>
+    </div>
+  )
+}
 
 interface Props {
   projects: ProjectInfo[] | null
@@ -11,9 +50,15 @@ interface Props {
   onSpawn: (kind: SpawnKind, cwd: string) => void
   onOpenSession: (id: string) => void
   onOpenProject: (p: ProjectInfo) => void
+  onNewProject: (name: string, stack: string) => void
+  newProjectOpen: boolean
+  onNewProjectToggle: (open: boolean) => void
 }
 
-export default function Overview({ projects, sessions, error, ghConnected, onSpawn, onOpenSession, onOpenProject }: Props) {
+export default function Overview({
+  projects, sessions, error, ghConnected, onSpawn, onOpenSession, onOpenProject,
+  onNewProject, newProjectOpen, onNewProjectToggle,
+}: Props) {
   const waiting = sessions.filter(s => s.status === 'waiting')
 
   return (
@@ -57,6 +102,9 @@ export default function Overview({ projects, sessions, error, ghConnected, onSpa
             </div>
           )
         })}
+        {projects && (
+          <NewProjectCard open={newProjectOpen} onToggle={onNewProjectToggle} onSubmit={onNewProject} />
+        )}
       </div>
 
       {!ghConnected && <p className="ov-ghnote">GitHub not connected — issue counts unavailable</p>}

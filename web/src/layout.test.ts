@@ -58,6 +58,17 @@ describe('S-7/S-11: reconcileLayout', () => {
     const r = reconcileLayout(layout, [dead])
     expect(r.tabs[0]).toEqual({ kind: 'placeholder', spawnKind: 'bash', cwd: '/p/alpha' })
   })
+
+  it('S-7/S-13: a dead task session keeps its origin ref on the placeholder (judge finding)', () => {
+    // without the ref, respawn would post kind:"task" to /api/sessions —
+    // which has no command to run and rejects it
+    const task = { name: 'alpha', root: 'projects' as const, taskId: 'guardrails:ok' }
+    const withTask: StageLayout = {
+      tabs: [{ kind: 'session', spawnKind: 'task', cwd: '/p/alpha', task }], right: [], active: null,
+    }
+    const r = reconcileLayout(withTask, [])
+    expect(r.tabs[0]).toEqual({ kind: 'placeholder', spawnKind: 'task', cwd: '/p/alpha', task })
+  })
 })
 
 describe('S-11: sanitizeLayout — no stored prefs document may crash restore', () => {
@@ -84,6 +95,18 @@ describe('S-11: sanitizeLayout — no stored prefs document may crash restore', 
     expect(s?.right).toEqual([1, 0])
     expect(s?.active).toBeNull()
     expect(s?.projects).toEqual({})
+  })
+
+  it('S-7/S-13: task refs round-trip through sanitize; malformed ones drop the tab', () => {
+    const task = { name: 'a', root: 'projects', taskId: 'npm:test' }
+    const s = sanitizeLayout({
+      tabs: [
+        { kind: 'session', spawnKind: 'task', cwd: '/p/a', task },
+        { kind: 'session', spawnKind: 'task', cwd: '/p/a', task: { name: 1 } },
+      ],
+      right: [], active: null,
+    })
+    expect(s?.tabs).toEqual([{ kind: 'session', spawnKind: 'task', cwd: '/p/a', task }])
   })
 
   it('S-11: non-objects and missing tabs → null (nothing to restore)', () => {

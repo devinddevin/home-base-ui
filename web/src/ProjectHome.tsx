@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  getProjectHome, PHASES,
+  getProjectHome, getTasks, PHASES, runTask,
   type ArtifactState, type CiState, type Phase, type ProjectHome as Home,
-  type ProjectRoot, type SpawnKind,
+  type ProjectRoot, type SessionInfo, type SpawnKind, type TaskRef, type TaskWithRun,
 } from './api.js'
 import { nextActionFor } from './nextAction.js'
 import { phaseIndex, ProjectMeta } from './ProjectBits.js'
@@ -10,33 +10,103 @@ import { phaseIndex, ProjectMeta } from './ProjectBits.js'
 interface Props {
   name: string
   root: ProjectRoot
+  path: string
   ghConnected: boolean
   onSpawn: (kind: SpawnKind, cwd: string) => void
+  /** S-12: open a specs/*.md preview tab */
+  onOpenPreview: (p: { name: string; root: ProjectRoot; path: string }, file: string) => void
+  /** S-13: surface the spawned task terminal; the ref lets it respawn (S-7) */
+  onOpenTaskSession: (s: SessionInfo, task: TaskRef) => void
+}
+
+const TASKS_REFRESH_MS = 2000 // a run just finished? the list catches up fast
+
+/** S-13: runnable tasks with last exit code + duration. */
+function TasksPanel({ name, root, onRun }: {
+  name: string
+  root: ProjectRoot
+  onRun: (s: SessionInfo, task: TaskRef) => void
+}) {
+  const [tasks, setTasks] = useState<TaskWithRun[] | null>(null)
+  const [running, setRunning] = useState(false)
+  const [runError, setRunError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let stop = false
+    const load = () => getTasks(name, root).then(r => { if (!stop) setTasks(r.tasks) }).catch(() => {})
+    load()
+    const t = setInterval(load, TASKS_REFRESH_MS)
+    return () => {
+      stop = true
+      clearInterval(t)
+    }
+  }, [name, root])
+
+  if (!tasks || tasks.length === 0) return null
+  const run = async (taskId: string) => {
+    setRunning(true)
+    setRunError(null)
+    try {
+      onRun(await runTask(name, root, taskId), { name, root, taskId })
+    } catch (e) {
+      // a rejected run must say so — silently doing nothing looks like a
+      // broken button (spec-review finding)
+      setRunError(String(e))
+    } finally {
+      setRunning(false)
+    }
+  }
+  return (
+    <div className="ph-col ph-tasks">
+      <div className="k">Tasks</div>
+      {runError && <div className="ph-row err">{runError}</div>}
+      {tasks.map(t => (
+        <div key={t.id} className="ph-row" data-task-id={t.id}>
+          <button className="run" disabled={running} onClick={() => void run(t.id)}>▶</button>
+          <span className="id">{t.title}</span>
+          {t.lastRun && (
+            <span className={`exit ${t.lastRun.exitCode === 0 ? 'ok' : 'bad'}`}>
+              {t.lastRun.exitCode === 0 ? '✓'
+                : t.lastRun.exitCode === null ? '✗ killed' // signal, no exit code
+                : `✗ ${t.lastRun.exitCode}`}
+              {' · '}{(t.lastRun.durationMs / 1000).toFixed(1)}s
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 // S-4 per-artifact status: filled ✓, template-only …, missing — (still a row;
-// suppressing "missing" would be indistinguishable from "no status")
+// suppressing "missing" would be indistinguishable from "no status").
+// S-12: existing artifacts open in a preview tab on click.
 const ARTIFACT_MARK: Record<ArtifactState, string> = { filled: '✓', template: '…', missing: '—' }
-const artifactRow = (file: string, state: ArtifactState) => (
-  <span key={file} className={state === 'filled' ? 'ok' : state === 'missing' ? 'muted' : ''}>
+const artifactRow = (file: string, state: ArtifactState, onOpen?: () => void) => (
+  <span
+    key={file}
+    className={`${state === 'filled' ? 'ok' : state === 'missing' ? 'muted' : ''}${onOpen && state !== 'missing' ? ' link' : ''}`}
+    onClick={state !== 'missing' ? onOpen : undefined}
+  >
     {file} {ARTIFACT_MARK[state]}
   </span>
 )
 
-/** S-4: per-phase artifact evidence inside each pipeline segment. */
-function artifactsFor(phase: Phase, h: Home): ReactNode[] {
+/** S-4: per-phase artifact evidence inside each pipeline segment.
+ * S-12: clicking an existing artifact opens its markdown preview. */
+function artifactsFor(phase: Phase, h: Home, open: (file: string) => void): ReactNode[] {
   const a = h.artifacts
   if (!a) return []
   const { storiesDone: done, storiesTotal: total } = h.project
   switch (phase) {
-    case 'idea': return [artifactRow('PRD.md', a.prd)]
-    case 'design': return [artifactRow('architecture.md', a.architecture)]
+    case 'idea': return [artifactRow('PRD.md', a.prd, () => open('PRD.md'))]
+    case 'design': return [artifactRow('architecture.md', a.architecture, () => open('architecture.md'))]
     case 'spec': return a.specCount > 0
-      ? [<span key="s" className="ok">{a.specCount} S-n ✓</span>]
-      : [artifactRow('SPEC.md', a.spec)]
+      ? [<span key="s" className="ok link" onClick={() => open('SPEC.md')}>{a.specCount} S-n ✓</span>]
+      : [artifactRow('SPEC.md', a.spec, () => open('SPEC.md'))]
     case 'plan': return total != null
-      ? [<span key="t" className="ok">{total} T-n ✓</span>]
-      : [artifactRow('stories.md', a.stories)]
+      ? [<span key="t" className="ok link" onClick={() => open('stories.md')}>{total} T-n ✓</span>]
+      : [artifactRow('stories.md', a.stories, () => open('stories.md'))]
     case 'execute': return [
       a.nextStory ? <span key="n">{a.nextStory.id} next</span> : null,
       total != null ? <span key="p">{done}/{total} done</span> : null,
@@ -55,7 +125,7 @@ const CI_CHIP: Record<CiState, { text: string; cls: string }> = {
   pending: { text: 'CI …', cls: '' },
 }
 
-export default function ProjectHome({ name, root, ghConnected, onSpawn }: Props) {
+export default function ProjectHome({ name, root, path, ghConnected, onSpawn, onOpenPreview, onOpenTaskSession }: Props) {
   const [home, setHome] = useState<Home | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -88,7 +158,9 @@ export default function ProjectHome({ name, root, ghConnected, onSpawn }: Props)
           {PHASES.map((ph, i) => (
             <div key={ph} className={`ph-ph${i < at ? ' done' : i === at ? ' cur' : ''}`} data-ph={ph}>
               <span className="t">{i < at ? <span className="chk">✓ </span> : i === at ? '▶ ' : ''}{ph}</span>
-              <div className="ph-art">{artifactsFor(ph, home)}</div>
+              <div className="ph-art">
+                {artifactsFor(ph, home, file => onOpenPreview({ name, root, path }, file))}
+              </div>
             </div>
           ))}
         </div>
@@ -132,6 +204,10 @@ export default function ProjectHome({ name, root, ghConnected, onSpawn }: Props)
             </div>
           ))}
         </div>
+      </div>
+
+      <div className="ph-next">
+        <TasksPanel name={name} root={root} onRun={onOpenTaskSession} />
       </div>
     </div>
   )

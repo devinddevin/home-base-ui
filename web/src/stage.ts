@@ -1,12 +1,15 @@
-import type { ProjectRoot, SpawnKind } from './api.js'
+import type { ProjectRoot, SpawnKind, TaskRef } from './api.js'
 
 export const OVERVIEW = 'overview'
 
 export type Tab =
   | { kind: 'session'; id: string; title: string }
   | { kind: 'project'; id: string; name: string; root: ProjectRoot; path: string; title: string }
-  // S-7: a saved session whose pty died with the server — confirm to respawn
-  | { kind: 'placeholder'; id: string; title: string; spawnKind: SpawnKind; cwd: string }
+  // S-12: a specs/*.md markdown preview
+  | { kind: 'preview'; id: string; name: string; root: ProjectRoot; path: string; file: string; title: string }
+  // S-7: a saved session whose pty died with the server — confirm to respawn.
+  // task placeholders carry their origin so respawn can re-run via the tasks API
+  | { kind: 'placeholder'; id: string; title: string; spawnKind: SpawnKind; cwd: string; task?: TaskRef }
 
 /** S-11: the stage is one or two panes. rightIds lists the tabs living in
  * the right pane; each pane shows its own active tab; activeTab is the

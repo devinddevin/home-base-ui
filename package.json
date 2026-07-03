@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "dompurify": "^3.4.11",
     "express": "^4.19.2",
+    "marked": "^18.0.5",
     "node-pty": "^1.0.0",
     "ws": "^8.17.0"
   },

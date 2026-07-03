@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { execFile } from 'node:child_process'
-import { lstat, readdir, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Config } from './config.js'
@@ -108,6 +108,27 @@ export function resolveProjectDir(
   return asHomeBase ?? path.join(cfg.projectsDir, name)
 }
 
+/** Shared project-route resolution: validate ?root, resolve the name, and
+ * require the directory to exist (lstat for ~/projects children — symlinked
+ * entries are not scanned projects). One implementation so the routes can't
+ * drift on root/existence semantics. */
+export async function resolveProjectDirChecked(
+  name: string, rootRaw: unknown, cfg: Config = CONFIG,
+): Promise<{ path: string } | { status: number; error: string }> {
+  if (rootRaw !== undefined && rootRaw !== 'home-base' && rootRaw !== 'projects') {
+    return { status: 400, error: 'root must be home-base or projects' }
+  }
+  const dir = resolveProjectDir(name, cfg, rootRaw as ProjectRoot | undefined)
+  if (dir === null) return { status: 400, error: 'invalid project name' }
+  try {
+    const info = dir === cfg.homeBase ? await stat(dir) : await lstat(dir)
+    if (!info.isDirectory()) throw new Error('not a directory')
+  } catch {
+    return { status: 404, error: 'no such project' }
+  }
+  return { path: dir }
+}
+
 export async function scanHome(dir: string, cfg: Config = CONFIG): Promise<ProjectHome> {
   const [project, artifacts, logOut] = await Promise.all([
     scanProject(dir, cfg),
@@ -174,28 +195,41 @@ export function createProjectsRouter(cfg: Config = CONFIG): Router {
   router.get('/gh', async (_req, res) => {
     res.json({ connected: await ghConnected() })
   })
-  router.get('/projects/:name', async (req, res) => {
-    const { root } = req.query
-    if (root !== undefined && root !== 'home-base' && root !== 'projects') {
-      res.status(400).json({ error: 'root must be home-base or projects' })
+  // S-12: serve one specs/*.md file for the preview tab; the client polls
+  // mtime to re-render within the 2 s budget when the file changes on disk.
+  router.get('/projects/:name/spec/:file', async (req, res) => {
+    const dir = await resolveProjectDirChecked(req.params.name, req.query.root, cfg)
+    if ('status' in dir) {
+      res.status(dir.status).json({ error: dir.error })
       return
     }
-    const dir = resolveProjectDir(req.params.name, cfg, root as ProjectRoot | undefined)
-    if (dir === null) {
-      res.status(400).json({ error: 'invalid project name' })
+    if (!/^[\w.-]+\.md$/.test(req.params.file)) {
+      res.status(400).json({ error: 'invalid spec file name' })
       return
     }
+    const file = path.join(dir.path, 'specs', req.params.file)
     try {
-      // lstat for ~/projects children: a symlink could reach outside the
-      // scanned roots, and /api/projects' dirent scan excludes symlinks too.
-      // homeBase itself is explicit config, so following it is fine.
-      const info = dir === cfg.homeBase ? await stat(dir) : await lstat(dir)
-      if (!info.isDirectory()) throw new Error('not a directory')
+      // Realpath containment: `specs` itself or the entry could be a symlink
+      // reaching outside the project (a final-component lstat misses a linked
+      // specs dir — judge finding). The fully resolved target must live under
+      // the project's real specs/ directory.
+      const real = await realpath(file)
+      const specsReal = path.join(await realpath(dir.path), 'specs')
+      if (!real.startsWith(specsReal + path.sep)) throw new Error('escapes specs/')
+      const [content, info] = await Promise.all([readFile(real, 'utf8'), stat(real)])
+      res.json({ content, mtime: info.mtimeMs })
     } catch {
-      res.status(404).json({ error: 'no such project' })
+      res.status(404).json({ error: 'no such spec file' })
+    }
+  })
+
+  router.get('/projects/:name', async (req, res) => {
+    const dir = await resolveProjectDirChecked(req.params.name, req.query.root, cfg)
+    if ('status' in dir) {
+      res.status(dir.status).json({ error: dir.error })
       return
     }
-    res.json(await scanHome(dir, cfg))
+    res.json(await scanHome(dir.path, cfg))
   })
   return router
 }
