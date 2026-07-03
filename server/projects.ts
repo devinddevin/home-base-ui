@@ -28,7 +28,9 @@ async function gh(cwd: string, ...args: string[]): Promise<string | null> {
   try { return (await run('gh', args, { cwd, timeout: 8000 })).stdout } catch { return null }
 }
 
-export async function scanProject(dir: string, cfg: Config = CONFIG): Promise<ProjectInfo> {
+export async function scanProject(
+  dir: string, cfg: Config = CONFIG, withIssues = true,
+): Promise<ProjectInfo> {
   const [branch, status, age, aheadRaw, specsInfo] = await Promise.all([
     git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'),
     git(dir, 'status', '--porcelain'),
@@ -37,7 +39,7 @@ export async function scanProject(dir: string, cfg: Config = CONFIG): Promise<Pr
     analyzeSpecs(dir, path.join(cfg.homeBase, 'templates', 'specs')),
   ])
   let openIssues: number | null = null
-  if (branch !== null) {
+  if (withIssues && branch !== null) {
     // -L 1000 keeps one cheap call; a personal repo past that cap shows 1000
     const out = await gh(dir, 'issue', 'list', '--json', 'number', '--limit', '1000')
     if (out !== null) { try { openIssues = JSON.parse(out).length } catch { /* null */ } }
@@ -55,14 +57,18 @@ export async function scanProject(dir: string, cfg: Config = CONFIG): Promise<Pr
   }
 }
 
-export async function scanAll(cfg: Config = CONFIG): Promise<ProjectInfo[]> {
+/** S-50: `withIssues: false` skips the per-project `gh issue list` network
+ * call (~600 ms each) — the Overview paints interactive from git-only data
+ * and the issue chips fill in from a second, full scan (S-20 already renders
+ * a null count as "—"). */
+export async function scanAll(cfg: Config = CONFIG, withIssues = true): Promise<ProjectInfo[]> {
   let dirs: string[] = []
   try {
     dirs = (await readdir(cfg.projectsDir, { withFileTypes: true }))
       .filter(e => e.isDirectory() && !e.name.startsWith('.'))
       .map(e => path.join(cfg.projectsDir, e.name))
   } catch { /* ~/projects may not exist yet */ }
-  return Promise.all([cfg.homeBase, ...dirs.sort()].map(d => scanProject(d, cfg)))
+  return Promise.all([cfg.homeBase, ...dirs.sort()].map(d => scanProject(d, cfg, withIssues)))
 }
 
 /** S-20 needs "gh missing or unauthenticated" distinguished from a repo that
@@ -189,8 +195,10 @@ export function pickIssues(
 
 export function createProjectsRouter(cfg: Config = CONFIG): Router {
   const router = Router()
-  router.get('/projects', async (_req, res) => {
-    res.json(await scanAll(cfg))
+  // S-50: ?issues=0 answers from git-only data (no gh network calls) so the
+  // Overview can paint < 1 s; the client follows up with the full scan.
+  router.get('/projects', async (req, res) => {
+    res.json(await scanAll(cfg, req.query.issues !== '0'))
   })
   router.get('/gh', async (_req, res) => {
     res.json({ connected: await ghConnected() })
