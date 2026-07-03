@@ -210,10 +210,12 @@
     currentColor); 36px strip, hover-only ✕ (≥20px hit), fade mask + scroll +
     scrollIntoView; terminal pane padding + accent selection; one scrollbar
     treatment (terminal, sidebar, palette, markdown). Review lines drawn:
-    S-69 forbids pictographic glyphs (⌂ ¶ ✕ ▶ ● …) — ✓ ✗ … — · ↑ inside text
-    runs are typographic marks, not icons (icons.test.tsx enforces the list);
-    tab Delete-key close covers keyboard/AT users; roving tabindex + arrow-key
-    tab navigation deferred to T-19's keyboard model (S-80).
+    S-69 forbids pictographic glyphs (⌂ ¶ ✕ ▶ ● …) and standalone markers
+    render from the icon set (pipeline check, active-theme check) — ✓ ✗ … — · ↑
+    embedded in text runs (exit codes, CI chips, counts) are typographic
+    marks, not icons (icons.test.tsx enforces the forbidden list); tab
+    Delete-key close moves DOM focus with the selection; roving tabindex +
+    arrow-key tab navigation deferred to T-19's keyboard model (S-80).
 - [ ] **T-18 — Session lifecycle + attention** (L)
   - Covers: S-70, S-71, S-72, S-73, S-74, S-75, S-76
   - Verified by: kill e2e (pty gone from registry + tree within 2 s; SIGKILL

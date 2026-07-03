@@ -5,6 +5,7 @@
  * refreshes it so theme files added after boot appear everywhere. */
 import { useEffect } from 'react'
 import { getThemes, type Theme } from './api.js'
+import { Icon } from './icons.js'
 import { PRESETS, themeIdOf } from './theme.js'
 import { Chip } from './ui.js'
 
@@ -29,7 +30,7 @@ export default function Appearance({ custom, onThemes, activeId, onPick }: {
         </span>
         <span className="nm">{t.name}</span>
         {isCustom && <Chip tone="accent" className="tag">custom</Chip>}
-        {id === activeId && <span className="cur">✓</span>}
+        {id === activeId && <span className="cur"><Icon name="check" size={12} label="active theme" /></span>}
       </button>
     )
   }

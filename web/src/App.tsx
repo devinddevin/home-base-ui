@@ -562,8 +562,15 @@ export default function App() {
                     if (e.target !== e.currentTarget) return
                     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); focusTab(t.id) }
                     // APG tabs: Delete closes — the keyboard path that doesn't
-                    // depend on AT exposing the nested button (review finding)
-                    if (e.key === 'Delete') { e.preventDefault(); closeTab(t.id) }
+                    // depend on AT exposing the nested button (review finding).
+                    // The focused element unmounts, so hand DOM focus to the
+                    // tab the reducer selects once React has re-rendered —
+                    // otherwise keyboard users land on <body> (judge finding)
+                    if (e.key === 'Delete') {
+                      e.preventDefault()
+                      closeTab(t.id)
+                      setTimeout(() => tabsRef.current?.querySelector<HTMLElement>('.tab.on')?.focus(), 0)
+                    }
                   }}
                   onAuxClick={e => { if (e.button === 1) closeTab(t.id) }}>
                   {st && <StatusDot status={st} />}

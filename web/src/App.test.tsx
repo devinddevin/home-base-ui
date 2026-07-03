@@ -108,6 +108,12 @@ describe('S-67: the nested close button stays keyboard-activatable', () => {
     fireEvent.keyDown(tab, { key: 'Delete' })
     expect(screen.queryByText('bash · one')).toBeNull()
     expect(screen.queryByText('bash · two')).toBeTruthy()
+    // DOM focus follows the selection — the focused element unmounted, and
+    // keyboard users must not be dumped on <body> (judge finding)
+    await vi.waitFor(() => {
+      expect(document.activeElement?.className).toContain('tab')
+      expect(document.activeElement?.textContent).toContain('bash · two')
+    })
   })
 })
 

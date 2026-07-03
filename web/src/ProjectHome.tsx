@@ -159,7 +159,7 @@ export default function ProjectHome({ name, root, ghConnected, active, onSpawn, 
         <div className="ph-pipe">
           {PHASES.map((ph, i) => (
             <div key={ph} className={`ph-ph${i < at ? ' done' : i === at ? ' cur' : ''}`} data-ph={ph}>
-              <span className="t">{i < at ? <span className="chk">✓ </span> : i === at ? <Icon name="play" size={10} /> : ''}{ph}</span>
+              <span className="t">{i < at ? <span className="chk"><Icon name="check" size={10} /></span> : i === at ? <Icon name="play" size={10} /> : ''}{ph}</span>
               <div className="ph-art">
                 {artifactsFor(ph, home, onOpenPreview)}
               </div>
