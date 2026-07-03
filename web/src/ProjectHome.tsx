@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import {
   getProjectHome, getTasks, PHASES, runTask,
   type ArtifactState, type CiState, type Phase, type ProjectHome as Home,
-  type ProjectRoot, type SessionInfo, type SpawnKind, type TaskWithRun,
+  type ProjectRoot, type SessionInfo, type SpawnKind, type TaskRef, type TaskWithRun,
 } from './api.js'
 import { nextActionFor } from './nextAction.js'
 import { phaseIndex, ProjectMeta } from './ProjectBits.js'
@@ -15,8 +15,8 @@ interface Props {
   onSpawn: (kind: SpawnKind, cwd: string) => void
   /** S-12: open a specs/*.md preview tab */
   onOpenPreview: (p: { name: string; root: ProjectRoot; path: string }, file: string) => void
-  /** S-13: surface the spawned task terminal */
-  onOpenTaskSession: (s: SessionInfo) => void
+  /** S-13: surface the spawned task terminal; the ref lets it respawn (S-7) */
+  onOpenTaskSession: (s: SessionInfo, task: TaskRef) => void
 }
 
 const TASKS_REFRESH_MS = 2000 // a run just finished? the list catches up fast
@@ -25,7 +25,7 @@ const TASKS_REFRESH_MS = 2000 // a run just finished? the list catches up fast
 function TasksPanel({ name, root, onRun }: {
   name: string
   root: ProjectRoot
-  onRun: (s: SessionInfo) => void
+  onRun: (s: SessionInfo, task: TaskRef) => void
 }) {
   const [tasks, setTasks] = useState<TaskWithRun[] | null>(null)
   const [running, setRunning] = useState(false)
@@ -47,7 +47,7 @@ function TasksPanel({ name, root, onRun }: {
     setRunning(true)
     setRunError(null)
     try {
-      onRun(await runTask(name, root, taskId))
+      onRun(await runTask(name, root, taskId), { name, root, taskId })
     } catch (e) {
       // a rejected run must say so — silently doing nothing looks like a
       // broken button (spec-review finding)

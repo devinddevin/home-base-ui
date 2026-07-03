@@ -9,10 +9,15 @@ export type SpawnKind = 'bash' | 'claude' | 'task' | 'scaffold'
 
 export type SessionStatus = 'running' | 'waiting' | 'idle' | 'exited'
 
+/** S-7/S-13: a task session's origin. A dead task placeholder can't respawn
+ * through POST /api/sessions (no command is persisted, and the route rejects
+ * task kinds) — respawn re-runs it via the tasks API using this ref. */
+export interface TaskRef { name: string; root: ProjectRoot; taskId: string }
+
 /** S-11: one persisted tab — sessions by what they ran and where, projects
  * and spec previews by identity. Stored under the `layout` key of prefs. */
 export type TabDescriptor =
-  | { kind: 'session'; spawnKind: SpawnKind; cwd: string }
+  | { kind: 'session'; spawnKind: SpawnKind; cwd: string; task?: TaskRef }
   | { kind: 'project'; name: string; root: ProjectRoot; path: string }
   | { kind: 'preview'; name: string; root: ProjectRoot; path: string; file: string }
 

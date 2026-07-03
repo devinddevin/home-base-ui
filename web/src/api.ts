@@ -6,7 +6,7 @@ export type {
   ArtifactsInfo, ArtifactState, CiState, CommitRef, IssueRef,
   Phase, ProjectHome, ProjectInfo, ProjectIssues, ProjectRoot,
   SessionInfo, SessionStatus, SpawnKind, StageLayout, StoryRef,
-  TabDescriptor, TaskDef, TaskResult,
+  TabDescriptor, TaskDef, TaskRef, TaskResult,
 } from '../../server/types.js'
 export { PHASES } from '../../server/types.js'
 

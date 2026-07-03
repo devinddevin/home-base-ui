@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type DragEvent } from 'react'
 import {
-  getGhStatus, getPrefs, getProjects, getSessions, putPrefs, scaffoldProject, spawnSession,
-  type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor,
+  getGhStatus, getPrefs, getProjects, getSessions, putPrefs, runTask, scaffoldProject, spawnSession,
+  type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor, type TaskRef,
 } from './api.js'
 import { buildActions, contributeActions } from './actions.js'
 import { basename, titleFor } from './format.js'
@@ -45,17 +45,19 @@ export default function App() {
   const savedProjects = useRef<NonNullable<StageLayout['projects']>>({})
   // last-known kind/cwd per session id — an open tab must keep serializing
   // even after its session vanishes (server restart), or the persist effect
-  // would clobber the saved layout the moment the SSE stream reconnects empty
-  const sessionMeta = useRef(new Map<string, { kind: SpawnKind; cwd: string }>())
+  // would clobber the saved layout the moment the SSE stream reconnects empty.
+  // task sessions also keep their origin ref so their placeholders respawn.
+  const sessionMeta = useRef(new Map<string, { kind: SpawnKind; cwd: string; task?: TaskRef }>())
   const rememberSessions = (list: SessionInfo[]) => {
-    for (const s of list) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd })
+    for (const s of list)
+      sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: sessionMeta.current.get(s.id)?.task })
   }
   const descriptorOf = (t: Tab): TabDescriptor | null => {
     if (t.kind === 'project') return { kind: 'project', name: t.name, root: t.root, path: t.path }
     if (t.kind === 'preview') return { kind: 'preview', name: t.name, root: t.root, path: t.path, file: t.file }
-    if (t.kind === 'placeholder') return { kind: 'session', spawnKind: t.spawnKind, cwd: t.cwd }
+    if (t.kind === 'placeholder') return { kind: 'session', spawnKind: t.spawnKind, cwd: t.cwd, task: t.task }
     const meta = sessionMeta.current.get(t.id)
-    return meta ? { kind: 'session', spawnKind: meta.kind, cwd: meta.cwd } : null
+    return meta ? { kind: 'session', spawnKind: meta.kind, cwd: meta.cwd, task: meta.task } : null
   }
   const toTab = (rt: RestoredTab, byId: Map<string, SessionInfo>): Tab => {
     if (rt.kind === 'project') return projectTab(rt)
@@ -65,7 +67,7 @@ export default function App() {
       return s ? sessionTab(s) : { kind: 'session', id: rt.id, title: rt.id }
     }
     const id = `ph:${placeholderSeq.current++}`
-    return { kind: 'placeholder', id, title: `${rt.spawnKind} · ${basename(rt.cwd)}`, spawnKind: rt.spawnKind, cwd: rt.cwd }
+    return { kind: 'placeholder', id, title: `${rt.spawnKind} · ${basename(rt.cwd)}`, spawnKind: rt.spawnKind, cwd: rt.cwd, task: rt.task }
   }
 
   // S-10: Ctrl+K anywhere — capture phase so a focused terminal can't eat it
@@ -232,9 +234,12 @@ export default function App() {
   // S-12: open (or focus) a spec preview tab.
   const openPreview = (p: { name: string; root: ProjectInfo['root']; path: string }, file: string) =>
     dispatch({ type: 'open', tab: previewTab({ ...p, file }) })
-  // S-13: a task run comes back as a session — surface its terminal.
-  const openTaskSession = (s: SessionInfo) => {
+  // S-13: a task run comes back as a session — surface its terminal. The
+  // origin ref rides along so a dead task placeholder can respawn (S-7):
+  // POST /api/sessions can't re-create it, only the tasks API can.
+  const openTaskSession = (s: SessionInfo, task: TaskRef) => {
     rememberSessions([s])
+    sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task })
     dispatch({ type: 'open', tab: sessionTab(s) })
   }
   // S-16: scaffold a new project in a visible terminal; the Overview refreshes
@@ -260,10 +265,15 @@ export default function App() {
     prevStatuses.current = new Map(sessions.map(s => [s.id, s.status]))
   }, [sessions])
   // S-7: the ONLY path that revives a dead session — an explicit click.
+  // Task placeholders re-run through the tasks API (which revalidates the
+  // task still exists); everything else respawns by kind+cwd.
   const respawn = async (tab: Tab & { kind: 'placeholder' }) => {
     try {
-      const s = await spawnSession(tab.spawnKind, tab.cwd)
+      const s = tab.task
+        ? await runTask(tab.task.name, tab.task.root, tab.task.taskId)
+        : await spawnSession(tab.spawnKind, tab.cwd)
       rememberSessions([s])
+      if (tab.task) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: tab.task })
       dispatch({ type: 'replace', oldId: tab.id, tab: sessionTab(s) })
     } catch (e) {
       setError(String(e))
