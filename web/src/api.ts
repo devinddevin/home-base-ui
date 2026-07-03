@@ -1,12 +1,12 @@
 import type {
-  ProjectHome, ProjectInfo, ProjectRoot, SessionInfo, SpawnKind, TaskDef, TaskResult,
+  ProjectHome, ProjectInfo, ProjectRoot, SessionInfo, SpawnKind, TaskDef, TaskResult, Theme,
 } from '../../server/types.js'
 
 export type {
   ArtifactsInfo, ArtifactState, CiState, CommitRef, IssueRef,
   Phase, ProjectHome, ProjectInfo, ProjectIssues, ProjectRoot,
   SessionInfo, SessionStatus, SpawnKind, StageLayout, StoryRef,
-  TabDescriptor, TaskDef, TaskRef, TaskResult,
+  TabDescriptor, TaskDef, TaskRef, TaskResult, Theme,
 } from '../../server/types.js'
 export { PHASES } from '../../server/types.js'
 
@@ -45,6 +45,17 @@ export const runTask = (name: string, root: ProjectRoot, taskId: string) =>
 export const getSpecFile = (name: string, root: ProjectRoot, file: string) =>
   get<{ content: string; mtime: number }>(
     `/api/projects/${encodeURIComponent(name)}/spec/${encodeURIComponent(file)}?root=${root}`)
+
+// S-15: custom themes from the old cockpit's config dir, unchanged
+export const getThemes = () => get<{ custom: Theme[] }>('/api/themes')
+export async function putTheme(theme: Theme): Promise<void> {
+  const res = await fetch('/api/themes', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ theme }),
+  })
+  if (!res.ok) throw new Error((await res.json().catch(() => ({})) as { error?: string }).error ?? `themes: ${res.status}`)
+}
 
 export type PrefsDoc = Record<string, unknown>
 export const getPrefs = () => get<PrefsDoc>('/api/prefs')

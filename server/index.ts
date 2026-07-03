@@ -7,6 +7,7 @@ import { createPrefsRouter } from './prefs.js'
 import { projectsRouter } from './projects.js'
 import { attachPtyServer, sessionsRouter } from './sessions.js'
 import { createTasksRouter } from './tasks.js'
+import { createThemesRouter } from './themes.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -17,6 +18,7 @@ export function createServer(): http.Server {
   app.use('/api', projectsRouter)
   app.use('/api', createPrefsRouter())
   app.use('/api', createTasksRouter())
+  app.use('/api', createThemesRouter())
   app.use('/api', sessionsRouter)
   app.use(express.static(path.join(__dirname, '..', 'web', 'dist')))
   const server = http.createServer(app)

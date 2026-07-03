@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type DragEvent } from 'react'
 import {
-  getGhStatus, getPrefs, getProjects, getSessions, putPrefs, runTask, scaffoldProject, spawnSession,
-  type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor, type TaskRef,
+  getGhStatus, getPrefs, getProjects, getSessions, getThemes, putPrefs, runTask, scaffoldProject, spawnSession,
+  type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor, type TaskRef, type Theme,
 } from './api.js'
+import Appearance from './Appearance.js'
+import { applyTheme, DEFAULT_THEME, PRESETS } from './theme.js'
 import { buildActions, contributeActions } from './actions.js'
 import { basename, titleFor } from './format.js'
 import { reconcileLayout, restoreProjectTabs, sanitizeLayout, serializeLayout, type RestoredTab } from './layout.js'
@@ -107,11 +109,18 @@ export default function App() {
     // S-7/S-11: restore the saved arrangement; dead sessions become
     // confirm-to-respawn placeholders and nothing auto-runs.
     // S-6: any live pty not in the layout still gets a tab.
+    // S-14: the persisted theme applies on boot (before then, the shell
+    // paints from shell.css's static midnight fallback).
     Promise.all([
       getPrefs().catch(() => ({} as Record<string, unknown>)),
       getSessions().catch(() => [] as SessionInfo[]),
-    ]).then(([prefs, list]) => {
+      getThemes().catch(() => ({ custom: [] as Theme[] })),
+    ]).then(([prefs, list, themes]) => {
       lastPrefs.current = prefs
+      customThemes.current = themes.custom
+      const saved = [...PRESETS, ...themes.custom]
+        .find(t => t.name === (typeof prefs.theme === 'string' ? prefs.theme : DEFAULT_THEME))
+      if (saved) pickThemeLocal(saved) // unknown/deleted name → midnight fallback
       rememberSessions(list)
       const live = list.filter(s => s.status !== 'exited')
       const byId = new Map(live.map(s => [s.id, s]))
@@ -295,6 +304,34 @@ export default function App() {
       : [{ id: 'split:right', title: 'Split — move tab right', run: () => splitRight(stageRef.current.activeTab) }]
   }), [])
 
+  // S-14: apply + remember locally; persistence merges over a fresh prefs
+  // read like the layout persist does, so the two writers can't clobber
+  // each other's keys.
+  const customThemes = useRef<Theme[]>([])
+  const [themeName, setThemeName] = useState(DEFAULT_THEME)
+  const pickThemeLocal = (t: Theme) => {
+    applyTheme(t)
+    setThemeName(t.name)
+  }
+  const pickTheme = async (t: Theme) => {
+    pickThemeLocal(t)
+    const fresh = await getPrefs().catch(() => null)
+    if (fresh === null) return
+    lastPrefs.current = { ...fresh, theme: t.name }
+    await putPrefs(lastPrefs.current).catch(() => { /* best-effort */ })
+  }
+  const [showAppearance, setShowAppearance] = useState(false)
+  // S-10: the "switch theme" palette actions T-9 owed to this story — one
+  // per known theme, plus the panel itself.
+  useEffect(() => contributeActions(() => [
+    { id: 'appearance', title: 'Appearance — theme panel', run: () => setShowAppearance(true) },
+    ...[...PRESETS, ...customThemes.current].map(t => ({
+      id: `theme:${t.name}`,
+      title: `Theme: ${t.name}`,
+      run: () => void pickTheme(t),
+    })),
+  ]), [])
+
   // S-10/S-12/S-16: the palette actions T-9 owed to this story — spec preview
   // per tracked project, and the new-project flow.
   const projectsRef = useRef<ProjectInfo[]>([])
@@ -377,6 +414,7 @@ export default function App() {
         <div className="act">
           <button className={stage.activeTab === OVERVIEW ? 'on' : ''} title="Overview" onClick={() => focusTab(OVERVIEW)}>⌂</button>
           <button title="New terminal (~)" onClick={() => spawn('bash')}>🖥</button>
+          <button title="Appearance" onClick={() => setShowAppearance(true)}>◐</button>
           <button className="spacer" title="Help — not built yet" disabled>?</button>
         </div>
 
@@ -442,10 +480,17 @@ export default function App() {
             <span className="ok">● {live} session{live === 1 ? '' : 's'}</span>
             {waiting > 0 && <span className="warn">{waiting} waiting</span>}
             {rightTabs.length > 0 && <span>split ×2</span>}
-            <span className="right">Ctrl+K · theme: midnight</span>
+            <span className="right">Ctrl+K · theme: {themeName.toLowerCase()}</span>
           </div>
         </main>
 
+        {showAppearance && (
+          <Appearance
+            activeName={themeName}
+            onPick={t => void pickTheme(t)}
+            onClose={() => setShowAppearance(false)}
+          />
+        )}
         {paletteOpen && (
           <Palette
             actions={buildActions({

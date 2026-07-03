@@ -34,6 +34,20 @@ export interface StageLayout {
   projects?: Record<string, { tabs: TabDescriptor[]; right: number[] }>
 }
 
+/** S-14/S-15: a theme — the OLD cockpit's on-disk shape, unchanged, so
+ * custom themes it saved keep working. 14 ui keys + a terminal palette. */
+export interface Theme {
+  name: string
+  ui: {
+    bg0: string; bg1: string; bg2: string; border: string
+    text: string; textDim: string
+    accent: string; accentContrast: string
+    success: string; warning: string; danger: string
+    radius: string; fontUi: string; fontMono: string
+  }
+  terminal: { background: string; foreground: string; cursor: string; ansi: string[] }
+}
+
 export interface SessionInfo {
   id: string
   kind: SpawnKind

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
+import { currentTheme, onThemeChange, xtermTheme } from './theme.js'
 
 const BACKOFF_START_MS = 500
 const BACKOFF_MAX_MS = 8000
@@ -13,11 +14,17 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
 
   useEffect(() => {
     const host = hostRef.current!
+    // S-14: xterm can't read CSS vars — it takes concrete colors from the
+    // active theme and re-themes live on change.
     const term = new Terminal({
       scrollback: 5000,
-      fontFamily: "'Cascadia Code', ui-monospace, monospace",
+      fontFamily: currentTheme().ui.fontMono,
       fontSize: 14,
-      theme: { background: '#12151c' },
+      theme: xtermTheme(currentTheme()),
+    })
+    const offTheme = onThemeChange(t => {
+      term.options.theme = xtermTheme(t)
+      term.options.fontFamily = t.ui.fontMono
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -92,6 +99,7 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
       done = true
       if (retryTimer) clearTimeout(retryTimer)
       ro.disconnect()
+      offTheme()
       onData.dispose()
       ws?.close()
       term.dispose()
@@ -102,14 +110,14 @@ export default function TerminalView({ sessionId, active }: { sessionId: string;
 
   return (
     <div style={{
-      position: 'absolute', inset: 0, padding: 8, background: '#12151c',
+      position: 'absolute', inset: 0, padding: 8, background: 'var(--term-bg)',
       display: active ? 'block' : 'none',
     }}>
       {detached && (
         <div style={{
           position: 'absolute', top: 8, right: 16, zIndex: 1, padding: '3px 10px',
-          borderRadius: 7, fontSize: 11, background: '#3a2b12', color: '#f0b04a',
-          border: '1px solid #6b4d1b',
+          borderRadius: 7, fontSize: 11, background: 'var(--warn-tint-bg)', color: 'var(--warn)',
+          border: '1px solid var(--warn-tint-border)',
         }}>
           reconnecting…
         </div>
