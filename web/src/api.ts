@@ -20,6 +20,17 @@ export const getGhStatus = () => get<{ connected: boolean }>('/api/gh')
 export const getProjectHome = (name: string, root: ProjectRoot) =>
   get<ProjectHome>(`/api/projects/${encodeURIComponent(name)}?root=${root}`)
 
+export type PrefsDoc = Record<string, unknown>
+export const getPrefs = () => get<PrefsDoc>('/api/prefs')
+export async function putPrefs(doc: PrefsDoc): Promise<void> {
+  const res = await fetch('/api/prefs', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(doc),
+  })
+  if (!res.ok) throw new Error(`prefs: ${res.status}`)
+}
+
 export async function spawnSession(kind: SpawnKind, cwd?: string): Promise<SessionInfo> {
   const res = await fetch('/api/sessions', {
     method: 'POST',
