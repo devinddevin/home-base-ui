@@ -9,7 +9,7 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "e2e": "npm run build && node e2e/t17-verify.mjs && node e2e/t18-verify.mjs && node e2e/t19-verify.mjs"
+    "e2e": "npm run build && node e2e/t17-verify.mjs && node e2e/t18-verify.mjs && node e2e/t19-verify.mjs && node e2e/t20-verify.mjs"
   },
   "dependencies": {
     "@xterm/addon-search": "^0.16.0",

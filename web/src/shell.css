@@ -503,15 +503,52 @@
   background: var(--border); touch-action: none;
   transition: background-color var(--dur-1) var(--ease-out); }
 .split-divider:hover { background: var(--accent); }
-/* S-81: palette rows advertise their key binding */
-.pal-item kbd.bind { margin-left: auto; padding: 0 4px; font-size: var(--fs-0);
+/* S-81/S-88: kbd chips — palette rows, help overlay, exit footer */
+kbd.bind { padding: 0 4px; font-size: var(--fs-0);
   font-family: var(--font-mono); color: var(--dim);
   border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--bg0); }
+.pal-item kbd.bind { margin-left: auto; }
 .pal-item .hint + kbd.bind { margin-left: 8px; }
 /* S-78: the appearance panel's terminal-behavior toggle */
 .ap-toggle { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   border-top: 1px solid var(--border); font-size: var(--fs-2); color: var(--text);
   cursor: pointer; }
+
+/* T-20 (S-83/S-84/S-88/S-89/S-90): states, errors, first-run */
+.toasts { position: fixed; bottom: 16px; right: 16px; z-index: 20;
+  display: flex; flex-direction: column; gap: 8px; max-width: 380px; }
+.toast { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  background: var(--surface-3); color: var(--text); font-size: var(--fs-2);
+  border: 1px solid var(--border-card); border-radius: var(--radius);
+  box-shadow: var(--shadow-2);
+  animation: overlay-in var(--dur-2) var(--ease-out); }
+.toast.error { border-color: var(--bad); }
+.toast.ok { border-color: var(--ok); }
+.toast .msg { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.toast .act-btn { flex: none; }
+.toast .x { display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 0; flex: none; background: none;
+  border: none; color: var(--dim); cursor: pointer; border-radius: var(--r-xs);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
+.toast .x:hover { background: var(--on-bg); color: var(--bright); }
+/* S-84: the exited-session footer */
+.term-footer { position: absolute; bottom: 0; left: 0; right: 0; z-index: 11;
+  display: flex; align-items: center; gap: 8px; justify-content: center;
+  padding: 8px 16px; background: var(--bg-status); color: var(--dim);
+  font-size: var(--fs-1); border-top: 1px solid var(--border); }
+/* S-88: help overlay grids */
+.help { padding: 4px 0 12px; }
+.help-grid { display: flex; flex-direction: column; gap: 4px; padding: 4px 16px 8px; }
+.help-row { display: flex; align-items: center; gap: 12px; font-size: var(--fs-2); }
+.help-row kbd.bind { min-width: 120px; text-align: center; }
+.help-dot { display: inline-flex; width: 120px; justify-content: center; }
+/* S-89: static skeleton blocks — the one sanctioned motion loop is S-74's */
+.skel { background: var(--on-bg); border-radius: var(--r-sm); }
+.ov-skel { min-height: 148px; }
+/* S-90: the collapsed npm-scripts section */
+.ph-npm summary { cursor: pointer; list-style-position: inside; }
+.ph-npm summary::marker { color: var(--dim); }
+.ph-tasks .exit.pending { color: var(--dim); }
 
 /* S-62: the one focus treatment — keyboard focus paints, mouse focus doesn't */
 :focus-visible { outline: 2px solid var(--accent-glow); outline-offset: 1px; }

@@ -1,55 +1,13 @@
 // T-19 e2e: S-77 find bar, S-78 clipboard copy, S-79 jump pill, S-80 divider
 // ratio persistence, S-81 Alt bindings from terminal focus, S-82 hidden-pane
 // fit. Isolated COCKPIT_CONFIG_DIR.
-import { chromium } from 'playwright'
-import { spawn } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { boot } from './harness.mjs'
 
-const PORT = 4984
-const APP = new URL('..', import.meta.url).pathname
-const CFG = mkdtempSync(join(tmpdir(), 't19-cfg-'))
-const server = spawn('npx', ['tsx', 'server/index.ts'], {
-  cwd: APP, detached: true,
-  env: { ...process.env, COCKPIT_PORT: String(PORT), COCKPIT_CONFIG_DIR: CFG },
-  stdio: 'ignore',
+const { page, fail, api, readBuffer, finish } = await boot({
+  port: 4984, prefix: 't19',
+  context: { permissions: ['clipboard-read', 'clipboard-write'] },
 })
-const dead = () => { try { process.kill(-server.pid) } catch { /* gone */ } }
-process.on('exit', dead)
-for (let i = 0; i < 50; i++) {
-  try { if ((await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok) break } catch { /* boot */ }
-  await new Promise(r => setTimeout(r, 200))
-}
-
-const fail = (m) => { console.error('FAIL ' + m); process.exitCode = 1 }
-
-// WebGL renders to canvas — no DOM text — so content assertions read the
-// pty's replay buffer over the ws instead (same bytes the terminal drew)
-import WebSocket from 'ws'
-const readBuffer = (id) => new Promise((resolve) => {
-  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/pty?id=${id}&since=0`)
-  let out = ''
-  let settle
-  ws.on('message', (data, isBinary) => {
-    if (!isBinary && data.toString().startsWith('{')) return
-    out += data.toString()
-    clearTimeout(settle)
-    settle = setTimeout(() => { ws.close(); resolve(out) }, 300)
-  })
-  ws.on('open', () => { settle = setTimeout(() => { ws.close(); resolve(out) }, 800) })
-  ws.on('error', () => resolve(out))
-})
-const firstSessionId = async () => (await (await fetch(`http://127.0.0.1:${PORT}/api/sessions`)).json())[0].id
-
-const browser = await chromium.launch()
-const ctx = await browser.newContext({
-  viewport: { width: 1200, height: 800 },
-  permissions: ['clipboard-read', 'clipboard-write'],
-})
-const page = await ctx.newPage()
-await page.goto(`http://127.0.0.1:${PORT}/`)
-await page.waitForSelector('.ov-grid .ov-card', { timeout: 15000 })
+const firstSessionId = async () => (await (await api('/sessions')).json())[0].id
 
 // one terminal, quiet prompt, seeded scrollback
 await page.locator('.act button[aria-label="New terminal (~)"]').click()
@@ -198,6 +156,4 @@ const cols = last ? Number(last.slice(5)) : 0
 if (cols > 10 && cols < 200) console.log(`PASS S-82 re-shown pane refit (${cols} cols)`)
 else fail(`S-82: COLUMNS read ${last}`)
 
-await browser.close()
-dead()
-console.log(process.exitCode ? 'RESULT: FAILURES' : 'RESULT: ALL PASS')
+await finish()

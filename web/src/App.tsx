@@ -6,7 +6,11 @@ import {
 } from './api.js'
 import Appearance from './Appearance.js'
 import { hasActivity, nextWaiting } from './attention.js'
+import { popClosed, pushClosed } from './closedStack.js'
+import Help from './Help.js'
 import { Icon } from './icons.js'
+import Toasts from './Toasts.js'
+import { pushToast } from './toasts.js'
 import ModalHost, { type OverlayId } from './ModalHost.js'
 import SessionMenu from './SessionMenu.js'
 import { applyTheme, DEFAULT_THEME, PRESETS, resolveInitialTheme, themeIdOf } from './theme.js'
@@ -118,9 +122,23 @@ export default function App() {
         e.stopPropagation()
         jumpToWaitingRef.current()
       }
+      // S-88: Ctrl+/ toggles help (any overlay state — it replaces, S-63)
+      if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === '/') {
+        e.preventDefault()
+        e.stopPropagation()
+        setOverlay(open => (open === 'help' ? null : 'help'))
+        return
+      }
       // no tab surgery behind a modal — the overlay owns the keyboard while
       // it's up (review finding: Alt+W closed tabs under an open palette)
       if (overlayRef.current !== null) return
+      // S-85: Alt+T reopens the most recently closed tab
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 't') {
+        e.preventDefault()
+        e.stopPropagation()
+        reopenClosedRef.current()
+        return
+      }
       const st = stageRef.current
       const intent = altIntent(e, [OVERVIEW, ...st.tabs.map(t => t.id)], st.activeTab)
       if (intent) {
@@ -306,58 +324,109 @@ export default function App() {
       rememberSessions([s])
       dispatch({ type: 'open', tab: sessionTab(s) })
     } catch (e) {
-      setError(String(e))
+      // S-83: failures toast with Retry — the tree slot keeps scan errors only
+      pushToast(`spawn failed: ${String(e)}`, { action: { label: 'Retry', run: () => void spawn(kind, cwd) } })
     }
   }
   // S-12: open (or focus) a spec preview tab.
   const openPreview = (p: { name: string; root: ProjectInfo['root']; path: string }, file: string) =>
     dispatch({ type: 'open', tab: previewTab({ ...p, file }) })
-  // S-13: a task run comes back as a session — surface its terminal. The
-  // origin ref rides along so a dead task placeholder can respawn (S-7):
-  // POST /api/sessions can't re-create it, only the tasks API can.
-  const openTaskSession = (s: SessionInfo, task: TaskRef) => {
+  // S-13/S-86: a task run comes back as a session — register its meta (the
+  // origin ref lets a dead placeholder respawn, S-7, and the View-log toast
+  // find it) but do NOT open a tab: focus stays on the homepage (S-86).
+  const registerTaskSession = (s: SessionInfo, task: TaskRef) => {
     rememberSessions([s])
     sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task })
-    dispatch({ type: 'open', tab: sessionTab(s) })
   }
   // S-16: scaffold a new project in a visible terminal; the Overview refreshes
   // when it exits (see the scaffold-exit effect below).
+  const scaffoldNames = useRef(new Map<string, string>()) // session id → project name
   const newProject = async (name: string, stack: string) => {
     try {
       const s = await scaffoldProject(name, stack)
       rememberSessions([s])
+      scaffoldNames.current.set(s.id, name)
       dispatch({ type: 'open', tab: sessionTab(s) })
     } catch (e) {
-      setError(String(e))
+      pushToast(`scaffold failed: ${String(e)}`, { action: { label: 'Retry', run: () => void newProject(name, stack) } })
     }
   }
-  // S-16: when a scaffold session exits, the new project appears on the Overview.
+  // S-16: when a scaffold session exits, the new project appears on the
+  // Overview — and a toast offers the shortcut to its homepage (S-83 tone=ok).
   const prevStatuses = useRef(new Map<string, string>())
   useEffect(() => {
     for (const s of sessions) {
       if (s.kind === 'scaffold' && s.status === 'exited'
         && prevStatuses.current.get(s.id) !== 'exited') {
-        getProjects().then(setProjects).catch(() => {})
+        const scaffolded = scaffoldNames.current.get(s.id)
+        scaffoldNames.current.delete(s.id)
+        getProjects().then(list => {
+          setProjects(list)
+          const p = scaffolded ? list.find(x => x.name === scaffolded) : undefined
+          if (p) pushToast(`${p.name} scaffolded`, { tone: 'ok', action: { label: 'Open homepage →', run: () => openProject(p) } })
+        }).catch(() => {})
       }
     }
     prevStatuses.current = new Map(sessions.map(s => [s.id, s.status]))
   }, [sessions])
   // S-7: the ONLY path that revives a dead session — an explicit click.
-  // Task placeholders re-run through the tasks API (which revalidates the
-  // task still exists); everything else respawns by kind+cwd.
+  // The one respawn shape (placeholder Respawn, menu Restart, footer R all
+  // funnel here): task origins re-run through the tasks API (which
+  // revalidates the task still exists), everything else respawns by
+  // kind+cwd; the fresh session keeps its origin meta for the NEXT respawn.
+  const spawnOf = async (rt: { kind: SpawnKind; cwd: string; task?: TaskRef }) => {
+    const s = rt.task
+      ? await runTask(rt.task.name, rt.task.root, rt.task.taskId)
+      : await spawnSession(rt.kind, rt.cwd)
+    rememberSessions([s])
+    if (rt.task) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: rt.task })
+    return s
+  }
+  // S-87: single-fire — the id disarms its button while the request flies.
+  const [respawning, setRespawning] = useState<Set<string>>(new Set())
   const respawn = async (tab: Tab & { kind: 'placeholder' }) => {
+    if (respawning.has(tab.id)) return
+    setRespawning(prev => new Set(prev).add(tab.id))
     try {
-      const s = tab.task
-        ? await runTask(tab.task.name, tab.task.root, tab.task.taskId)
-        : await spawnSession(tab.spawnKind, tab.cwd)
-      rememberSessions([s])
-      if (tab.task) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: tab.task })
+      const s = await spawnOf({ kind: tab.spawnKind, cwd: tab.cwd, task: tab.task })
       dispatch({ type: 'replace', oldId: tab.id, tab: sessionTab(s) })
     } catch (e) {
-      setError(String(e))
+      pushToast(`respawn failed: ${String(e)}`, { action: { label: 'Retry', run: () => void respawn(tab) } })
+    } finally {
+      setRespawning(prev => { const next = new Set(prev); next.delete(tab.id); return next })
     }
   }
-  const closeTab = (id: string) => dispatch({ type: 'close', id })
+  // S-85: the last 10 closed tabs, most recent on top
+  const closedTabs = useRef<TabDescriptor[]>([])
+  const closeTab = (id: string) => {
+    const t = stageRef.current.tabs.find(x => x.id === id)
+    if (t) closedTabs.current = pushClosed(closedTabs.current, descriptorOf(t))
+    dispatch({ type: 'close', id })
+  }
+  // S-85: reopen through the placeholder restore path — a closed session
+  // comes back as a confirm-to-respawn placeholder (S-7), never an auto-run
+  const reopenClosed = () => {
+    const { rest, top } = popClosed(closedTabs.current)
+    closedTabs.current = rest
+    if (!top) return
+    const byId = new Map(sessionsRef.current.map(s => [s.id, s]))
+    if (top.kind === 'session') {
+      // a detached-but-alive session reattaches directly; a dead one comes
+      // back as a confirm-to-respawn placeholder (S-7)
+      const open = new Set(stageRef.current.tabs.map(t => t.id))
+      const live = sessionsRef.current.find(s =>
+        s.status !== 'exited' && s.kind === top.spawnKind && s.cwd === top.cwd && !open.has(s.id))
+      if (live) {
+        dispatch({ type: 'open', tab: sessionTab(live) })
+        return
+      }
+      dispatch({ type: 'open', tab: toTab({ kind: 'placeholder', spawnKind: top.spawnKind, cwd: top.cwd, task: top.task }, byId) })
+      return
+    }
+    dispatch({ type: 'open', tab: toTab(top, byId) })
+  }
+  const reopenClosedRef = useRef(reopenClosed)
+  reopenClosedRef.current = reopenClosed
   const splitRight = (id: string) => dispatch({ type: 'splitRight', id })
   const unsplit = (id: string) => dispatch({ type: 'unsplit', id })
 
@@ -369,34 +438,48 @@ export default function App() {
     setOverlay('session-menu')
   }
   // every menu action shares the same shell: close the overlay, run, surface
-  // failures in the error slot (review finding: 4× copy of this shape)
+  // failures as toasts (S-83 — the tree slot keeps scan errors only)
   const menuAction = (fn: () => Promise<void>) => {
     setOverlay(null)
-    fn().catch(e => setError(String(e)))
+    fn().catch(e => pushToast(String(e)))
   }
   // S-70: kill = the session is gone for good — the tab goes with it
   const killFromMenu = (id: string) => menuAction(async () => {
     await killSession(id)
     closeTab(id)
   })
-  // S-71: restart = kill, then a fresh session of the same kind in the same
-  // cwd takes over the tab (tasks re-run through the tasks API, like S-7)
-  const restartFromMenu = (id: string) => menuAction(async () => {
-    const meta = sessionMeta.current.get(id)
+  // a fresh session of the same kind in the same cwd takes over the tab
+  // (tasks re-run through the tasks API, like S-7) — shared by menu Restart
+  // (S-71) and the exit footer's R (S-84)
+  const respawnInto = async (oldId: string) => {
+    const meta = sessionMeta.current.get(oldId)
     if (!meta) return
-    await killSession(id)
     try {
-      const s = meta.task
-        ? await runTask(meta.task.name, meta.task.root, meta.task.taskId)
-        : await spawnSession(meta.kind, meta.cwd)
-      rememberSessions([s])
-      if (meta.task) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd, task: meta.task })
-      dispatch({ type: 'replace', oldId: id, tab: sessionTab(s) })
+      const s = await spawnOf(meta)
+      // the old tab may already be gone — a failed attempt closes it, and
+      // the toast's Retry re-enters here; replace would be a silent no-op
+      // that orphans the fresh session (standards-review finding)
+      if (stageRef.current.tabs.some(t => t.id === oldId)) {
+        dispatch({ type: 'replace', oldId, tab: sessionTab(s) })
+      } else {
+        dispatch({ type: 'open', tab: sessionTab(s) })
+      }
     } catch (e) {
-      closeTab(id) // the kill landed — don't leave a tab on a dead session
+      closeTab(oldId) // don't leave a tab pointing at a dead session
       throw e
     }
+  }
+  // S-71: restart = kill, then respawn into the same tab
+  const restartFromMenu = (id: string) => menuAction(async () => {
+    if (!sessionMeta.current.has(id)) return
+    await killSession(id)
+    await respawnInto(id)
   })
+  // S-84: the exit footer's R — the session already exited, no kill needed
+  const rerunExited = (id: string) => {
+    respawnInto(id).catch(e =>
+      pushToast(`rerun failed: ${String(e)}`, { action: { label: 'Retry', run: () => rerunExited(id) } }))
+  }
   // the SSE echo repaints every label / attached terminals reset via ws frame
   const renameFromMenu = (id: string, name: string) => menuAction(() => renameSession(id, name))
   const clearFromMenu = (id: string) => menuAction(async () => { await clearSession(id) })
@@ -470,6 +553,9 @@ export default function App() {
         ? [{ id: 'nav:close', title: 'Close tab', binding: 'Alt+W', run: () => closeTab(stageRef.current.activeTab) }]
         : []),
       { id: 'nav:waiting', title: 'Jump to waiting session', binding: 'Alt+J', run: () => jumpToWaitingRef.current() },
+      // S-85/S-88: reopen + help ride the same registry
+      { id: 'nav:reopen', title: 'Reopen closed tab', binding: 'Alt+T', run: () => reopenClosedRef.current() },
+      { id: 'help', title: 'Help — shortcuts & status dots', binding: 'Ctrl+/', run: () => setOverlay('help') },
     ]
   }), [])
 
@@ -628,7 +714,12 @@ export default function App() {
   const rightTabs = stage.tabs.filter(t => stage.rightIds.includes(t.id))
 
   const paneView = (t: Tab, shownId: string | null) => {
-    if (t.kind === 'session') return <TerminalView key={t.id} sessionId={t.id} active={t.id === shownId} copyOnSelect={copyOnSelect} />
+    if (t.kind === 'session') {
+      return (
+        <TerminalView key={t.id} sessionId={t.id} active={t.id === shownId} copyOnSelect={copyOnSelect}
+          onCloseTab={() => closeTab(t.id)} onRerun={() => rerunExited(t.id)} />
+      )
+    }
     if (t.kind === 'project') {
       return (
         <div key={t.id} className="ph-host" hidden={t.id !== shownId}>
@@ -636,7 +727,8 @@ export default function App() {
             name={t.name} root={t.root} ghConnected={ghUp} active={t.id === shownId}
             onSpawn={spawn}
             onOpenPreview={file => openPreview({ name: t.name, root: t.root, path: t.path }, file)}
-            onOpenTaskSession={openTaskSession}
+            onTaskStarted={registerTaskSession}
+            onViewLog={openSession}
           />
         </div>
       )
@@ -653,7 +745,10 @@ export default function App() {
         <div className="dead-card">
           <p>This <b>{productName(t.spawnKind)}</b> session in <span className="mono">{t.cwd}</span> died with the server.</p>
           <p className="dim">Nothing re-runs without your say-so.</p>
-          <button className="btn btn-primary" onClick={() => respawn(t)}><Icon name="play" size={12} /> Respawn {productName(t.spawnKind)}</button>
+          {/* S-87: single-fire — disarmed while the respawn request flies */}
+          <button className="btn btn-primary" disabled={respawning.has(t.id)} onClick={() => respawn(t)}>
+            <Icon name="play" size={12} /> {respawning.has(t.id) ? 'Respawning…' : `Respawn ${productName(t.spawnKind)}`}
+          </button>
         </div>
       </div>
     )
@@ -676,7 +771,9 @@ export default function App() {
           <button title="Appearance" aria-label="Appearance" onClick={() => setOverlay('appearance')}>
             <Icon name="palette" size={18} />
           </button>
-          <button className="spacer" title="Help — not built yet" aria-label="Help — not built yet" disabled>
+          {/* S-88: shortcuts + dot legend */}
+          <button className="spacer" title="Help (Ctrl+/)" aria-label="Help (Ctrl+/)"
+            onClick={() => setOverlay('help')}>
             <Icon name="help" size={18} />
           </button>
         </div>
@@ -827,6 +924,7 @@ export default function App() {
           onClose={() => setOverlay(null)}
           label={overlay === 'appearance' ? 'Appearance'
             : overlay === 'session-menu' ? 'Session menu'
+            : overlay === 'help' ? 'Help'
             : 'Command palette'}
         >
           {overlay === 'appearance' && (
@@ -851,6 +949,7 @@ export default function App() {
               onClose={() => setOverlay(null)}
             />
           )}
+          {overlay === 'help' && <Help />}
           {overlay === 'session-menu' && menu && (() => {
             const s = sessions.find(x => x.id === menu.id)
             if (!s) return null // killed under the open menu — nothing to act on
@@ -866,6 +965,8 @@ export default function App() {
             )
           })()}
         </ModalHost>
+        {/* S-83: bottom-right failure/success toasts */}
+        <Toasts />
       </div>
     </div>
   )

@@ -253,12 +253,14 @@
     leak into the shell).
 - [ ] **T-20 — States, errors, first-run** (L)
   - Covers: S-83, S-84, S-85, S-86, S-87, S-88, S-89, S-90
-  - Verified by: toast tests (spawn failure → toast + Retry, tree slot
-    untouched); exit-footer e2e (Enter closes, R reruns, only when focused);
-    reopen-closed restores task tabs via TaskRef; task-run stays on homepage
-    with per-row pending + age; double-click Respawn spawns once; help overlay
-    lists dot legend; skeleton audit; homepage single CTA + labeled Tasks
-    sections.
+  - Verified by: web/src/toasts.test.ts (push/dismiss/pin/action);
+    web/src/exitFooter.test.ts + web/src/closedStack.test.ts (focus-gated
+    footer keys, 10-cap stack); web/src/skeleton.test.tsx (grace window);
+    web/src/Help.test.tsx (shortcuts + dot legend); web/src/ProjectHome.test.tsx
+    (single CTA, labeled sections, single-fire pending, recency);
+    e2e/t20-verify.mjs (17 assertions: exit footer Enter/R, Alt+T placeholder
+    reopen without auto-run, help overlay, homepage dashboard, task run stays
+    home, failure toast + View log — hermetic temp projects root).
   - Depends on: T-16 (toasts/help ride the overlay+motion layer)
   - Notes: bottom-right toast stack (6 s, hover pins); disconnect copy
     "keystrokes paused"; closed-tab stack (10 descriptors, reuses placeholder

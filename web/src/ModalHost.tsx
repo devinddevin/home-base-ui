@@ -6,7 +6,7 @@
 // the pre-open element on close (S-64).
 import { useEffect, useRef, type ReactNode } from 'react'
 
-export type OverlayId = 'palette' | 'appearance' | 'session-menu'
+export type OverlayId = 'palette' | 'appearance' | 'session-menu' | 'help'
 
 interface Props {
   open: OverlayId | null

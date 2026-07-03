@@ -1,33 +1,9 @@
 // T-18 e2e: S-70 kill via context menu, S-71 menu + detach tooltip,
 // S-72 product labels + rename, S-73 OSC title, S-74 activity dot,
 // S-75 title badge + statusbar jump. Isolated COCKPIT_CONFIG_DIR.
-import { chromium } from 'playwright'
-import { spawn } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { boot } from './harness.mjs'
 
-const PORT = 4981
-const APP = new URL('..', import.meta.url).pathname
-const CFG = mkdtempSync(join(tmpdir(), 't18-cfg-'))
-const server = spawn('npx', ['tsx', 'server/index.ts'], {
-  cwd: APP, detached: true,
-  env: { ...process.env, COCKPIT_PORT: String(PORT), COCKPIT_CONFIG_DIR: CFG },
-  stdio: 'ignore',
-})
-const dead = () => { try { process.kill(-server.pid) } catch { /* gone */ } }
-process.on('exit', dead)
-for (let i = 0; i < 50; i++) {
-  try { if ((await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok) break } catch { /* boot */ }
-  await new Promise(r => setTimeout(r, 200))
-}
-
-const fail = (m) => { console.error('FAIL ' + m); process.exitCode = 1 }
-const api = (path, init) => fetch(`http://127.0.0.1:${PORT}/api${path}`, init)
-const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
-await page.goto(`http://127.0.0.1:${PORT}/`)
-await page.waitForSelector('.ov-grid .ov-card', { timeout: 15000 })
+const { page, fail, api, finish } = await boot({ port: 4981, prefix: 't18' })
 
 // spawn two terminals via the activity bar
 for (let i = 0; i < 2; i++) {
@@ -138,6 +114,4 @@ else fail('S-70: tab lingers after kill')
 if ((await api('/sessions/nope', { method: 'DELETE' })).status === 404) console.log('PASS S-70 unknown id → 404')
 else fail('S-70: unknown id did not 404')
 
-await browser.close()
-dead()
-console.log(process.exitCode ? 'RESULT: FAILURES' : 'RESULT: ALL PASS')
+await finish()
