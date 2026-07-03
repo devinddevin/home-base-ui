@@ -57,6 +57,8 @@ export default function App() {
   // S-63: ONE overlay slot — palette and appearance share it, so opening
   // either necessarily replaces the other. ModalHost renders whichever is up.
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
+  const overlayRef = useRef<OverlayId | null>(null)
+  overlayRef.current = overlay
   // S-80: the split divider's ratio — left pane's share, persisted in the
   // saved layout. S-78: copy-on-select, a persisted Appearance toggle.
   // (Declared here: the persist effect below reads them.)
@@ -116,6 +118,9 @@ export default function App() {
         e.stopPropagation()
         jumpToWaitingRef.current()
       }
+      // no tab surgery behind a modal — the overlay owns the keyboard while
+      // it's up (review finding: Alt+W closed tabs under an open palette)
+      if (overlayRef.current !== null) return
       const st = stageRef.current
       const intent = altIntent(e, [OVERVIEW, ...st.tabs.map(t => t.id)], st.activeTab)
       if (intent) {
@@ -402,20 +407,37 @@ export default function App() {
     if (overlay === 'session-menu' && menu && !sessions.some(s => s.id === menu.id)) setOverlay(null)
   }, [overlay, menu, sessions])
 
-  // S-80 drag + S-78 toggle handlers (state lives up top with the overlay)
+  // S-80 drag: pointer capture keeps the drag when the pointer leaves the
+  // window (review finding); moves write pane styles directly and the React
+  // state (and its persist) lands once, on release — a long drag is one PUT,
+  // not one per max-wait window (review finding)
+  const leftPaneRef = useRef<HTMLDivElement>(null)
+  const rightPaneRef = useRef<HTMLDivElement>(null)
+  const dragRatio = useRef<number | null>(null)
   const onDividerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
-    const body = e.currentTarget.parentElement!
-    const rect = body.getBoundingClientRect()
-    const move = (ev: PointerEvent) => {
-      setSplitRatio(Math.min(0.8, Math.max(0.2, (ev.clientX - rect.left) / rect.width)))
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragRatio.current = splitRatioRef.current
+  }
+  const onDividerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRatio.current === null) return
+    const rect = e.currentTarget.parentElement!.getBoundingClientRect()
+    const r = Math.min(0.8, Math.max(0.2, (e.clientX - rect.left) / rect.width))
+    dragRatio.current = r
+    if (leftPaneRef.current) leftPaneRef.current.style.flex = `${r} 1 0px`
+    if (rightPaneRef.current) rightPaneRef.current.style.flex = `${1 - r} 1 0px`
+  }
+  const onDividerUp = () => {
+    if (dragRatio.current === null) return
+    setSplitRatio(dragRatio.current)
+    dragRatio.current = null
+  }
+  // keyboard resize — the ARIA separator pattern (review finding)
+  const onDividerKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowLeft' ? -0.05 : e.key === 'ArrowRight' ? 0.05 : 0
+    if (step === 0) return
+    e.preventDefault()
+    setSplitRatio(r => Math.min(0.8, Math.max(0.2, r + step)))
   }
   const toggleCopyOnSelect = (on: boolean) => {
     setCopyOnSelect(on)
@@ -750,7 +772,8 @@ export default function App() {
           <div className="stage-body" onDragOver={onStageDragOver}
             onDragLeave={() => setDropHint(false)} onDrop={onStageDrop}>
             {/* S-80: proportional flex — the divider drags the ratio */}
-            <div className="pane" style={rightTabs.length > 0 ? { flex: `${splitRatio} 1 0px` } : undefined}>
+            <div className="pane" ref={leftPaneRef}
+              style={rightTabs.length > 0 ? { flex: `${splitRatio} 1 0px` } : undefined}>
               {stage.activeLeft === OVERVIEW && (
                 <Overview
                   projects={projects}
@@ -770,8 +793,12 @@ export default function App() {
             {rightTabs.length > 0 && (
               <>
                 <div className="split-divider" role="separator" aria-orientation="vertical"
-                  aria-label="Resize split" onPointerDown={onDividerDown} />
-                <div className="pane" style={{ flex: `${1 - splitRatio} 1 0px` }}>
+                  aria-label="Resize split" tabIndex={0}
+                  aria-valuenow={Math.round(splitRatio * 100)} aria-valuemin={20} aria-valuemax={80}
+                  onPointerDown={onDividerDown} onPointerMove={onDividerMove}
+                  onPointerUp={onDividerUp} onPointerCancel={onDividerUp}
+                  onKeyDown={onDividerKey} />
+                <div className="pane" ref={rightPaneRef} style={{ flex: `${1 - splitRatio} 1 0px` }}>
                   {rightTabs.map(t => paneView(t, stage.activeRight))}
                 </div>
               </>

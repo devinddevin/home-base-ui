@@ -486,6 +486,10 @@
   color: var(--dim); cursor: pointer; border-radius: var(--r-xs);
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
 .term-search button:hover { background: var(--on-bg); color: var(--bright); }
+.term-badge { position: absolute; top: 12px; right: 16px; z-index: 11;
+  padding: 4px 12px; border-radius: var(--r-sm); font-size: var(--fs-1);
+  background: var(--warn-tint-bg); color: var(--warn);
+  border: 1px solid var(--warn-tint-border); }
 .term-pill { position: absolute; bottom: 16px; right: 24px; z-index: 11;
   display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px;
   background: var(--surface-3); color: var(--accent-text);

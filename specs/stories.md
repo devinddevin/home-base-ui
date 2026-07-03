@@ -233,15 +233,24 @@
     coalescing dismisses earlier per-session notifications.
 - [ ] **T-19 — Terminal depth** (L)
   - Covers: S-77, S-78, S-79, S-80, S-81, S-82
-  - Verified by: search e2e (seed scrollback, count matches, navigate); link +
-    clipboard tests; jump-pill e2e (scroll up, emit output); divider ratio
-    survives restart; Alt bindings fire from terminal focus; fit-while-hidden
-    regression test (no resize writes for hidden pane).
+  - Verified by: e2e/t19-verify.mjs (search: seed scrollback, count matches,
+    navigate, Escape refocus; clipboard copy+paste; jump pill appears and
+    snaps; divider drags and the ratio survives reload; Alt bindings fire
+    from terminal focus; re-shown pane refits) + unit: linkOpener (Ctrl-click
+    gate), termFit (hidden-pane resize policy), termScroll (pill counting),
+    keys (Alt model), Palette (binding chips), Appearance (toggle), layout
+    (ratio sanitize).
   - Depends on: T-16 (keyboard layer), T-17 (chrome)
   - Notes: @xterm addons search/web-links/webgl (fallback on context loss),
     `minimumContrastRatio: 4.5`, copy-on-select toggle in Appearance,
     draggable split divider ratio → layout prefs, palette shows binding hints.
-    OSC 133 shell-integration marks = stretch, spec'd only if attempted.
+    OSC 133 shell-integration marks = stretch, not attempted (not spec'd).
+    Review lines drawn: the e2e suite now lives in e2e/ (reviews kept flagging
+    "Verified by" scripts they couldn't see in the scratchpad — t17/t18
+    scripts moved in with it); Alt model is inert while an overlay is open;
+    Alt+digit is claimed from terminal apps by design (S-81's contract);
+    Ctrl+Shift+C swallows even with no selection (a copy chord should never
+    leak into the shell).
 - [ ] **T-20 — States, errors, first-run** (L)
   - Covers: S-83, S-84, S-85, S-86, S-87, S-88, S-89, S-90
   - Verified by: toast tests (spawn failure → toast + Retry, tree slot

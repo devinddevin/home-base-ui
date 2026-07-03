@@ -7,6 +7,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import { Icon } from './icons.js'
 import TermSearch, { type SearchResults } from './TermSearch.js'
+import { openLinkIfModified } from './linkOpener.js'
 import { newLinesBelow } from './termScroll.js'
 import { shouldSyncResize } from './termFit.js'
 import { currentTheme, onThemeChange, xtermTheme } from './theme.js'
@@ -38,6 +39,8 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
   const copyRef = useRef(copyOnSelect)
   copyRef.current = copyOnSelect
   const searchOpenRef = useRef(false)
+  // S-82: the main effect installs the real refit; [active] calls it on show
+  const refitRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     const host = hostRef.current!
@@ -68,9 +71,7 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
     const offResults = search.onDidChangeResults(r =>
       setResults(r ? { index: r.resultIndex, count: r.resultCount } : null))
     // S-78: URLs activate on Ctrl+click only — a plain click is a selection
-    term.loadAddon(new WebLinksAddon((e, uri) => {
-      if (e.ctrlKey || e.metaKey) window.open(uri, '_blank', 'noopener,noreferrer')
-    }))
+    term.loadAddon(new WebLinksAddon((e, uri) => openLinkIfModified(e, uri)))
     term.open(host)
     // WebGL renderer with graceful fallback: context loss (GPU reset, tab
     // backgrounding) disposes the addon and xterm falls back to canvas/DOM
@@ -111,13 +112,20 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
     })
 
     // S-79: count lines that arrive while scrolled up; the anchor re-pins to
-    // the scrollback base whenever the viewport touches bottom
+    // the scrollback base whenever the viewport touches bottom. Coalesced to
+    // one state write per frame — onWriteParsed fires per chunk and a fast
+    // build would otherwise re-render per write (review finding).
     let anchorBaseY = 0
+    let pillRaf = 0
     const updatePill = () => {
-      const b = term.buffer.active
-      const atBottom = b.viewportY >= b.baseY
-      if (atBottom) anchorBaseY = b.baseY
-      setPill(newLinesBelow(atBottom, b.baseY, anchorBaseY))
+      if (pillRaf) return
+      pillRaf = requestAnimationFrame(() => {
+        pillRaf = 0
+        const b = term.buffer.active
+        const atBottom = b.viewportY >= b.baseY
+        if (atBottom) anchorBaseY = b.baseY
+        setPill(newLinesBelow(atBottom, b.baseY, anchorBaseY))
+      })
     }
     const onScroll = term.onScroll(updatePill)
     const onParsed = term.onWriteParsed(updatePill)
@@ -164,9 +172,12 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
             }
             if (msg.type === 'cleared') {
               // S-71: the server dropped its buffer — mirror it and resume
-              // offset accounting at the new stream start
+              // offset accounting at the new stream start; the pill anchor
+              // re-pins with the reset scrollback (review finding)
               offset = typeof msg.total === 'number' ? msg.total : offset
               term.reset()
+              anchorBaseY = 0
+              setPill(0)
             }
             if (msg.type === 'error') {
               done = true
@@ -198,19 +209,19 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
       syncSize()
     })
     ro.observe(host)
-    // the App-side show/hide flip re-fits through this custom event so the
-    // long-lived effect doesn't need `active` in its deps
-    const onShow = () => {
+    // the [active] effect below re-fits through this ref so the long-lived
+    // effect doesn't need `active` in its deps
+    refitRef.current = () => {
       fit.fit()
       syncSize()
     }
-    host.addEventListener('term-shown', onShow)
 
     return () => {
       done = true
+      if (pillRaf) cancelAnimationFrame(pillRaf)
       if (retryTimer) clearTimeout(retryTimer)
       ro.disconnect()
-      host.removeEventListener('term-shown', onShow)
+      refitRef.current = () => {}
       offTheme()
       offResults.dispose()
       onSelect.dispose()
@@ -221,9 +232,10 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
       // React detaches the DOM BEFORE passive-effect cleanup runs, and the
       // WebGL addon's teardown throws against a detached canvas — which
       // would crash the whole unmounting tree (split reparents a terminal
-      // and hit exactly this; e2e finding). Dispose it defensively first.
+      // and hit exactly this; e2e finding). Dispose it defensively first;
+      // anything else that throws in teardown is a real bug — surface it.
       try { webgl?.dispose(); webgl = null } catch { webgl = null }
-      try { term.dispose() } catch { /* already-torn internals stay quiet */ }
+      try { term.dispose() } catch (e) { console.warn('terminal teardown:', e) }
       termRef.current = null
       searchRef.current = null
     }
@@ -232,7 +244,7 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
   // S-82: on re-show, refit to the pane's real dimensions (and take focus)
   useEffect(() => {
     if (!active) return
-    hostRef.current?.dispatchEvent(new Event('term-shown'))
+    refitRef.current()
     if (!searchOpenRef.current) hostRef.current?.querySelector('textarea')?.focus()
   }, [active])
 
@@ -291,15 +303,7 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
       position: 'absolute', inset: 0, padding: TERM_INSET, background: 'var(--term-bg)',
       display: active ? 'block' : 'none',
     }}>
-      {detached && (
-        <div style={{
-          position: 'absolute', top: 12, right: 16, zIndex: 11, padding: '3px 10px',
-          borderRadius: 7, fontSize: 11, background: 'var(--warn-tint-bg)', color: 'var(--warn)',
-          border: '1px solid var(--warn-tint-border)',
-        }}>
-          reconnecting…
-        </div>
-      )}
+      {detached && <div className="term-badge">reconnecting…</div>}
       {searchOpen && (
         <TermSearch onQuery={runQuery} onNav={runNav} onClose={closeSearch} results={results} />
       )}
