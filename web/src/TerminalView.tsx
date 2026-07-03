@@ -9,7 +9,7 @@ import { Icon } from './icons.js'
 import TermSearch, { type SearchResults } from './TermSearch.js'
 import { newLinesBelow } from './termScroll.js'
 import { shouldSyncResize } from './termFit.js'
-import { alpha, currentTheme, onThemeChange, xtermTheme } from './theme.js'
+import { currentTheme, onThemeChange, xtermTheme } from './theme.js'
 
 const BACKOFF_START_MS = 500
 const BACKOFF_MAX_MS = 8000
@@ -50,6 +50,9 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
       theme: xtermTheme(currentTheme()),
       // S-78 note rides here too: WCAG floor for themes with dim ANSI colors
       minimumContrastRatio: 4.5,
+      // S-77: the search addon's result decorations live behind this flag —
+      // without it findNext throws and the find bar reads 0/0 (e2e finding)
+      allowProposedApi: true,
     })
     termRef.current = term
     const offTheme = onThemeChange(t => {
@@ -71,11 +74,12 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
     term.open(host)
     // WebGL renderer with graceful fallback: context loss (GPU reset, tab
     // backgrounding) disposes the addon and xterm falls back to canvas/DOM
+    let webgl: WebglAddon | null = null
     try {
-      const webgl = new WebglAddon()
-      webgl.onContextLoss(() => webgl.dispose())
+      webgl = new WebglAddon()
+      webgl.onContextLoss(() => { webgl?.dispose(); webgl = null })
       term.loadAddon(webgl)
-    } catch { /* no WebGL here — the default renderer carries on */ }
+    } catch { webgl = null /* no WebGL here — the default renderer carries on */ }
     if (activeRef.current) fit.fit() // S-82: never measure a hidden pane
 
     // S-78: Ctrl+Shift+C/V clipboard, S-77: Ctrl+Shift+F opens find — these
@@ -214,7 +218,12 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
       onParsed.dispose()
       onData.dispose()
       ws?.close()
-      term.dispose()
+      // React detaches the DOM BEFORE passive-effect cleanup runs, and the
+      // WebGL addon's teardown throws against a detached canvas — which
+      // would crash the whole unmounting tree (split reparents a terminal
+      // and hit exactly this; e2e finding). Dispose it defensively first.
+      try { webgl?.dispose(); webgl = null } catch { webgl = null }
+      try { term.dispose() } catch { /* already-torn internals stay quiet */ }
       termRef.current = null
       searchRef.current = null
     }
@@ -228,28 +237,40 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
   }, [active])
 
   // S-77 wiring: the bar drives the search addon; decorations give the
-  // result counts and Escape hands focus back to the terminal
-  const searchDecorations = () => ({
-    matchOverviewRuler: alpha(currentTheme().ui.accent, 0.6),
-    activeMatchColorOverviewRuler: currentTheme().ui.accent,
-    matchBackground: alpha(currentTheme().ui.accent, 0.25),
-    activeMatchBackground: alpha(currentTheme().ui.accent, 0.5),
-  })
+  // result counts and Escape hands focus back to the terminal. Colors MUST
+  // be hex — the addon's parser rejects rgba() strings (it threw inside the
+  // query handler and wedged the whole app; e2e finding), so alpha rides in
+  // as an 8-digit-hex suffix on the theme's 6-digit accent.
+  const searchDecorations = () => {
+    const accent = currentTheme().ui.accent
+    return {
+      matchOverviewRuler: `${accent}99`,
+      activeMatchColorOverviewRuler: accent,
+      matchBackground: `${accent}40`,
+      activeMatchBackground: `${accent}80`,
+    }
+  }
+  // an addon exception must never escape into React and wedge the shell —
+  // a failed search just reads 0/0
   const lastQuery = useRef('')
   const runQuery = (q: string) => {
     lastQuery.current = q
-    if (q.length === 0) {
-      searchRef.current?.clearDecorations()
-      setResults(null)
-      return
-    }
-    searchRef.current?.findNext(q, { incremental: true, decorations: searchDecorations() })
+    try {
+      if (q.length === 0) {
+        searchRef.current?.clearDecorations()
+        setResults(null)
+        return
+      }
+      searchRef.current?.findNext(q, { incremental: true, decorations: searchDecorations() })
+    } catch { setResults(null) }
   }
   const runNav = (dir: 'next' | 'prev') => {
     const q = lastQuery.current
     if (!q) return
-    if (dir === 'next') searchRef.current?.findNext(q, { decorations: searchDecorations() })
-    else searchRef.current?.findPrevious(q, { decorations: searchDecorations() })
+    try {
+      if (dir === 'next') searchRef.current?.findNext(q, { decorations: searchDecorations() })
+      else searchRef.current?.findPrevious(q, { decorations: searchDecorations() })
+    } catch { setResults(null) }
   }
   const closeSearch = () => {
     setSearchOpen(false)
@@ -272,7 +293,7 @@ export default function TerminalView({ sessionId, active, copyOnSelect }: Props)
     }}>
       {detached && (
         <div style={{
-          position: 'absolute', top: 12, right: 16, zIndex: 1, padding: '3px 10px',
+          position: 'absolute', top: 12, right: 16, zIndex: 11, padding: '3px 10px',
           borderRadius: 7, fontSize: 11, background: 'var(--warn-tint-bg)', color: 'var(--warn)',
           border: '1px solid var(--warn-tint-border)',
         }}>

@@ -470,7 +470,9 @@
 }
 
 /* T-19 (S-77/S-79/S-80): terminal depth chrome */
-.term-search { position: absolute; top: 8px; right: 20px; z-index: 2;
+/* z-index 11: xterm's own layers run up to 10 inside the same stacking
+ * context — chrome must beat them for hit-testing (e2e finding) */
+.term-search { position: absolute; top: 8px; right: 20px; z-index: 11;
   display: flex; align-items: center; gap: 4px; padding: 4px;
   background: var(--surface-3); border: 1px solid var(--border-card);
   border-radius: var(--radius); box-shadow: var(--shadow-2); }
@@ -484,7 +486,7 @@
   color: var(--dim); cursor: pointer; border-radius: var(--r-xs);
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
 .term-search button:hover { background: var(--on-bg); color: var(--bright); }
-.term-pill { position: absolute; bottom: 16px; right: 24px; z-index: 2;
+.term-pill { position: absolute; bottom: 16px; right: 24px; z-index: 11;
   display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px;
   background: var(--surface-3); color: var(--accent-text);
   border: 1px solid var(--hover-border); border-radius: var(--r-pill);
