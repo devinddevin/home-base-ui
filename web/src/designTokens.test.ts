@@ -47,7 +47,7 @@ describe('S-60: token scales', () => {
     expect(decls('border-(?:top|bottom)-(?:left|right)-radius'), 'corner radius longhands').toEqual([])
     for (const prop of ['padding', 'margin', 'gap']) {
       for (const d of decls(`(?:${prop}|${prop}-[a-z-]+)`)) {
-        expect(d.value, `${d.selector} { ${d.value} } — rem/em off the px grid`).not.toMatch(/\d(?:rem|em)\b/)
+        expect(d.value, `${d.selector} { ${d.value} } — non-px unit in spacing`).not.toMatch(/\d(?:rem|em|vh|vw|vmin|vmax|%)/)
       }
     }
   })

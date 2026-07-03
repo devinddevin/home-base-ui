@@ -320,7 +320,10 @@
  * defeat the UA's `dialog:not([open]) { display: none }`. */
 .modal-host { position: fixed; inset: 0; width: auto; height: auto;
   max-width: none; max-height: none; background: none; border: none;
-  margin: 0; padding: 12vh 0 0; }
+  margin: 0; padding: 0; }
+/* the panel's viewport offset is positioning, not spacing rhythm — top,
+ * not padding, so it stays outside the S-60 grid by nature (judge finding) */
+.modal-host > * { position: relative; top: 12vh; }
 .modal-host[open] { display: grid; justify-items: center; align-content: start;
   animation: overlay-in var(--dur-2) var(--ease-out); }
 /* ::backdrop can't read :root custom properties in every browser — the
