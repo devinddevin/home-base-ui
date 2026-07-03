@@ -251,7 +251,7 @@
     Alt+digit is claimed from terminal apps by design (S-81's contract);
     Ctrl+Shift+C swallows even with no selection (a copy chord should never
     leak into the shell).
-- [ ] **T-20 — States, errors, first-run** (L)
+- [x] **T-20 — States, errors, first-run** (L)
   - Covers: S-83, S-84, S-85, S-86, S-87, S-88, S-89, S-90
   - Verified by: web/src/toasts.test.ts (push/dismiss/pin/action);
     web/src/exitFooter.test.ts + web/src/closedStack.test.ts (focus-gated
@@ -266,7 +266,13 @@
     "keystrokes paused"; closed-tab stack (10 descriptors, reuses placeholder
     restore); result recency "· 2m ago"; scaffold-done toast "Open homepage →";
     project-home dashboard merge answers the original "what are these tasks?"
-    confusion in-place.
+    confusion in-place. Review lines drawn: Alt+T reattaches a still-alive
+    detached match directly instead of minting a placeholder (respawning
+    would double the session); footer R accepts capital R by definition
+    (Shift+r IS 'R'), while Ctrl/Alt/Meta chords are ignored; pending task
+    rows keep their ORIGINAL startedAt when the session id lands and the
+    sweep waits for a real id, so near-instant tasks resolve and View-log
+    never opens ''; e2e plumbing lives in e2e/harness.mjs.
 
 ## Backlog (not yet scheduled)
 - Worktree-per-session with diff review + one-click PR (research favorite; out of
