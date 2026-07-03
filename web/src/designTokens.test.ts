@@ -57,8 +57,8 @@ describe('S-60: token scales', () => {
     }
   })
 
-  it('S-60: padding/margin/gap px values sit on the 4px grid (2px half-step)', () => {
-    const GRID = new Set([0, 2, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48])
+  it('S-60: padding/margin/gap px values sit on the strict 4px grid', () => {
+    const GRID = new Set([0, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48])
     for (const prop of ['padding', 'margin', 'gap']) {
       for (const d of decls(`(?:${prop}|${prop}-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)`)) {
         for (const m of d.value.matchAll(/(-?\d+(?:\.\d+)?)px/g)) {

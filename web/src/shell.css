@@ -141,7 +141,7 @@
 .tree-item.on { background: var(--on-bg); box-shadow: inset 2px 0 0 var(--accent); }
 .tree-item .r1 { display: flex; gap: 8px; align-items: center; color: var(--bright);
   font-weight: 600; font-size: var(--fs-2); }
-.tree-item .r2 { color: var(--dim); font-size: var(--fs-0); margin-top: 2px;
+.tree-item .r2 { color: var(--dim); font-size: var(--fs-0); margin-top: 0;
   font-family: var(--font-mono); }
 .tree-item .acts { margin-top: 4px; display: flex; gap: 8px; }
 
@@ -234,7 +234,7 @@
 .ph-ph.cur .t { color: var(--accent-text); }
 .ph-ph .chk { color: var(--ok); }
 .ph-art { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
-.ph-art span { background: var(--bg-item); border-radius: var(--r-xs); padding: 2px 8px; font-size: var(--fs-0);
+.ph-art span { background: var(--bg-item); border-radius: var(--r-xs); padding: 0 8px; font-size: var(--fs-0);
   color: var(--dim); display: flex; justify-content: space-between; }
 .ph-art span.ok { color: var(--ok-text); }
 .ph-art span.muted { color: var(--dimmer); }
@@ -275,10 +275,10 @@
 .md-body pre code { background: none; border: none; padding: 0; }
 .md-body a { color: var(--accent); }
 .md-body blockquote { border-left: 3px solid var(--border-card); margin: 8px 0;
-  padding: 2px 12px; color: var(--dim); }
+  padding: 4px 12px; color: var(--dim); }
 .md-body table { border-collapse: collapse; }
 .md-body th, .md-body td { border: 1px solid var(--border); padding: 4px 8px; }
-.md-body li { margin: 2px 0; }
+.md-body li { margin: 4px 0; }
 
 /* Tasks panel (T-12, S-13) */
 .ph-tasks .ph-row { align-items: center; }
@@ -323,7 +323,7 @@
   background: none; border: none; text-align: left; }
 .ap-row:hover { background: var(--on-bg); }
 .ap-row.on { background: var(--on-bg); color: var(--bright); box-shadow: 0 0 0 1px var(--hover-border); }
-.ap-row .sw { display: flex; gap: 2px; flex: none; }
+.ap-row .sw { display: flex; gap: 4px; flex: none; }
 .ap-row .sw i { width: 12px; height: 12px; border-radius: var(--r-xs); border: 1px solid var(--border); }
 .ap-row .nm { font-weight: 600; }
 .ap-row .tag { letter-spacing: .07em; text-transform: uppercase; }
