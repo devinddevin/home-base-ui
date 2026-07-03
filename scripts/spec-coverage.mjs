@@ -15,11 +15,24 @@ try { mode = JSON.parse(readFileSync(join(root, 'guardrails.json'), 'utf8')).spe
 if (mode === 'off') { console.log('[spec] specCoverage: off'); process.exit(0); }
 
 const spec = readFileSync(specPath, 'utf8');
+// `(planned: T-n)` marks a spec ID whose story hasn't shipped — declared scope,
+// not yet owed by tests. The delivering PR removes the marker, which is what
+// puts the ID under enforcement.
+// Entries wrap across lines — fold indented continuations into their bullet
+// so a trailing `(planned:)`/`(dropped:)` governs the whole entry.
+const entries = [];
+for (const line of spec.split('\n')) {
+  if (/^\s+\S/.test(line) && entries.length) entries[entries.length - 1] += ' ' + line.trim();
+  else entries.push(line);
+}
+const live = entries.filter(e => !/\(dropped:/.test(e));
+const planned = live.filter(e => /\(planned: T-\d+\)/.test(e))
+  .flatMap(e => [...e.matchAll(/\*\*(S-\d+)\*\*/g)].map(m => m[1]));
 const ids = [...new Set(
-  spec.split('\n')
-    .filter(l => !/\(dropped:/.test(l))
-    .flatMap(l => [...l.matchAll(/\*\*(S-\d+)\*\*/g)].map(m => m[1]))
+  live.filter(e => !/\(planned: T-\d+\)/.test(e))
+    .flatMap(e => [...e.matchAll(/\*\*(S-\d+)\*\*/g)].map(m => m[1]))
 )];
+if (planned.length) console.log(`[spec] ${planned.length} planned IDs not yet owed: ${planned.join(', ')}`);
 if (ids.length === 0) { console.log('[spec] no S-n IDs declared yet'); process.exit(0); }
 
 // Search anything test-shaped, any stack; ignore vendored/build dirs.

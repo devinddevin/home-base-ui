@@ -173,6 +173,78 @@
     ADR-0007 amended, hook already port-agnostic (no sweep needed), old
     cockpit deleted with Devin's in-session approval (recoverable from git).
 
+## Milestone 6: v1.1 polish pass (rough draft → final product)
+> Scope from the 2026-07-03 expert-panel review (visual, UX, frontend-eng,
+> terminal-product) + screenshot critique; Devin approved all six stories and
+> mid-run merges. Spec IDs S-60…S-90 carry `(planned: T-n)` markers — each
+> story's PR removes the markers it delivers.
+
+- [ ] **T-15 — Design-system foundation** (M)
+  - Covers: S-60, S-61, S-62
+  - Verified by: stylesheet audit test green (token scales only); theme.test.ts
+    proves elevation tiers derive for presets + a synthetic custom theme;
+    keyboard-vs-mouse focus e2e screenshot.
+  - Depends on: none (lands first — every later diff sits on its tokens)
+  - Notes: 5-step type scale (10/11/12/13/15 + 18 hero), radii 6/10 + pill on a
+    calc from `--radius`, 4px spacing grid, surface-0…3 derived in theme.ts,
+    one chip component (`data-tone`), three button classes, single
+    `:focus-visible`. Sidebar rows lose boxes (transparent + accent bar).
+- [ ] **T-16 — Motion + overlay discipline** (S/M)
+  - Covers: S-63, S-64, S-65
+  - Verified by: jsdom tests for single-overlay invariant + focus restore;
+    e2e: Escape closes appearance panel (regression for the found bug), typing
+    lands in terminal after close; reduced-motion audit.
+  - Depends on: T-15
+  - Notes: motion tokens (100/160 ms, one ease-out), native `<dialog>` ModalHost
+    for palette/appearance (focus trap, backdrop, Escape), entrance fades.
+    Fixes: Escape-dead appearance panel, keyboard lost after overlay close.
+- [ ] **T-17 — Iconography + tab/terminal chrome** (M)
+  - Covers: S-66, S-67, S-68, S-69
+  - Verified by: e2e with 10 tabs — no clipping, active stays in view,
+    middle-click closes, drag reorder persists across reload; close-focus
+    lands on neighbor (stage.test.ts); icon audit (no font glyphs).
+  - Depends on: T-15
+  - Notes: ~10 bundled Lucide-style SVG paths (14px, stroke 1.75,
+    currentColor); 36px strip, hover-only ✕ (≥20px hit), fade mask + scroll +
+    scrollIntoView; terminal pane padding + accent selection; one scrollbar
+    treatment (terminal, sidebar, palette, markdown).
+- [ ] **T-18 — Session lifecycle + attention** (L)
+  - Covers: S-70, S-71, S-72, S-73, S-74, S-75, S-76
+  - Verified by: kill e2e (pty gone from registry + tree within 2 s; SIGKILL
+    path unit-tested with a SIGHUP-ignoring child); OSC title/cwd unit tests;
+    notification tag/coalesce/click tests (NotifyDeps); title-badge e2e.
+  - Depends on: T-16, T-17 (context menu rides the overlay host + icons)
+  - Notes: `DELETE /api/sessions/:id`; context menu Kill/Restart/Rename/Clear;
+    ✕ tooltip "Detach (session keeps running)"; Terminal/Claude Code/Task
+    labels (answers the original "just says bash" complaint); activity dot;
+    pulsing waiting dot; clickable "needs you" status-bar jump (Alt+J);
+    tagged + coalesced + click-through notifications.
+- [ ] **T-19 — Terminal depth** (L)
+  - Covers: S-77, S-78, S-79, S-80, S-81, S-82
+  - Verified by: search e2e (seed scrollback, count matches, navigate); link +
+    clipboard tests; jump-pill e2e (scroll up, emit output); divider ratio
+    survives restart; Alt bindings fire from terminal focus; fit-while-hidden
+    regression test (no resize writes for hidden pane).
+  - Depends on: T-16 (keyboard layer), T-17 (chrome)
+  - Notes: @xterm addons search/web-links/webgl (fallback on context loss),
+    `minimumContrastRatio: 4.5`, copy-on-select toggle in Appearance,
+    draggable split divider ratio → layout prefs, palette shows binding hints.
+    OSC 133 shell-integration marks = stretch, spec'd only if attempted.
+- [ ] **T-20 — States, errors, first-run** (L)
+  - Covers: S-83, S-84, S-85, S-86, S-87, S-88, S-89, S-90
+  - Verified by: toast tests (spawn failure → toast + Retry, tree slot
+    untouched); exit-footer e2e (Enter closes, R reruns, only when focused);
+    reopen-closed restores task tabs via TaskRef; task-run stays on homepage
+    with per-row pending + age; double-click Respawn spawns once; help overlay
+    lists dot legend; skeleton audit; homepage single CTA + labeled Tasks
+    sections.
+  - Depends on: T-16 (toasts/help ride the overlay+motion layer)
+  - Notes: bottom-right toast stack (6 s, hover pins); disconnect copy
+    "keystrokes paused"; closed-tab stack (10 descriptors, reuses placeholder
+    restore); result recency "· 2m ago"; scaffold-done toast "Open homepage →";
+    project-home dashboard merge answers the original "what are these tasks?"
+    confusion in-place.
+
 ## Backlog (not yet scheduled)
 - Worktree-per-session with diff review + one-click PR (research favorite; out of
   v1 scope by SPEC).

@@ -73,6 +73,107 @@
 - **S-25** — When a hook POST's cwd matches no tracked session, it is accepted (204),
   logged, and changes no session state.
 
+## v1.1 Polish behaviors
+<!-- added 2026-07-03, human-approved: Devin approved the six-story polish pass
+     (expert-panel scope, T-15…T-20). `(planned: T-n)` = declared, not yet owed
+     by tests; the delivering PR removes the marker. -->
+
+### Design system (T-15)
+- **S-60** — Every font size, corner radius, and padding/gap in the shell
+  stylesheet draws from the declared token scale (5 font-size steps, 3 radii +
+  pill, 4px spacing grid); a stylesheet audit test fails on literals outside the
+  scale. (planned: T-15)
+- **S-61** — For any valid theme, the derived variables include three distinct
+  surface-elevation tiers (chrome / cards / overlays) — themes inherit elevation
+  without declaring it. (planned: T-15)
+- **S-62** — Keyboard focus paints the shared `:focus-visible` outline on every
+  interactive element; mouse clicks do not. (planned: T-15)
+
+### Motion & overlays (T-16)
+- **S-63** — At most one overlay (palette, appearance, help, context menu) is
+  open at a time; opening another closes the first. (planned: T-16)
+- **S-64** — Escape and backdrop click close the open overlay, and keyboard
+  focus returns to the element focused before it opened — a terminal keeps
+  receiving keystrokes. (planned: T-16)
+- **S-65** — All motion uses the shared duration/easing tokens and is disabled
+  under `prefers-reduced-motion`. (planned: T-16)
+
+### Tab & chrome mechanics (T-17)
+- **S-66** — When tabs exceed the strip width, the strip scrolls (never clips),
+  keeps the active tab in view, and fades the overflow edge. (planned: T-17)
+- **S-67** — Middle-click closes a tab; dragging within the strip reorders tabs
+  and the order persists in the saved layout. (planned: T-17)
+- **S-68** — Closing the focused tab focuses its left neighbor in the same pane;
+  Overview gains focus only when the pane empties. (planned: T-17)
+- **S-69** — Chrome glyphs render from the bundled inline-SVG icon set with
+  accessible names; no font-character icons remain. (planned: T-17)
+
+### Session lifecycle & attention (T-18)
+- **S-70** — `DELETE /api/sessions/:id` sends SIGHUP (SIGKILL after 3 s if still
+  alive), removes the session from the registry and listings, and notifies
+  attached clients; unknown id → 404. (planned: T-18)
+- **S-71** — Session tabs and tree rows offer Kill, Restart (same kind/cwd),
+  Rename, and Clear buffer; the tab ✕ is labeled as detach ("session keeps
+  running"). (planned: T-18)
+- **S-72** — Session labels use product names (Terminal, Claude Code, Task) —
+  never raw spawn kinds; a manual rename wins for that session's lifetime.
+  (planned: T-18)
+- **S-73** — An OSC 0/2 title set by the running program becomes the tab/tree
+  label (unless renamed); OSC 7 updates the session's tracked cwd.
+  (planned: T-18)
+- **S-74** — A non-visible session that produces output shows an activity
+  indicator distinct from its status glyph until viewed. (planned: T-18)
+- **S-75** — While any session waits, `document.title` carries the waiting count
+  and marker; the status-bar waiting control is clickable and cycles focus
+  through waiting sessions. (planned: T-18)
+- **S-76** — Web notifications are tagged per session (no duplicates across
+  reloads), coalesce when several sessions wait, and clicking one focuses the
+  app on that session. (planned: T-18)
+
+### Terminal depth (T-19)
+- **S-77** — Ctrl+Shift+F opens find-in-terminal for the focused pane with match
+  count and Enter/Shift+Enter navigation; Escape closes it and refocuses the
+  terminal. (planned: T-19)
+- **S-78** — URLs in terminal output are Ctrl+clickable; Ctrl+Shift+C copies the
+  selection, Ctrl+Shift+V pastes; copy-on-select is a persisted Appearance
+  toggle. (planned: T-19)
+- **S-79** — When scrolled up and new output arrives, a jump-to-bottom
+  affordance with the new-line count appears; clicking it or typing snaps to the
+  bottom. (planned: T-19)
+- **S-80** — The split divider drags to resize; the ratio persists in the saved
+  layout and restores. (planned: T-19)
+- **S-81** — Alt+1…9 / Alt+←→ / Alt+W / Alt+0 (tab N / prev-next / close /
+  Overview) work while a terminal is focused; palette rows show the binding for
+  actions that have one. (planned: T-19)
+- **S-82** — A hidden pane never sends a resize to its pty; on re-show the
+  terminal refits to correct cols/rows. (planned: T-19)
+
+### States, errors, first-run (T-20)
+- **S-83** — Spawn, respawn, scaffold, and task-run failures surface as
+  dismissible toasts (auto-dismiss, hover pins, Retry where retryable); the
+  tree's error slot shows only scan errors. (planned: T-20)
+- **S-84** — A disconnected terminal states that keystrokes are paused while
+  reconnecting; an exited session shows a footer with its exit code and
+  Enter-to-close / R-to-rerun, handled only while that pane is focused.
+  (planned: T-20)
+- **S-85** — A reopen-closed-tab action (shortcut + palette) restores the most
+  recently closed tab from a stack of the last 10 via the placeholder restore
+  path. (planned: T-20)
+- **S-86** — Running a task keeps focus on the homepage; only that task's row
+  shows a pending state; results show age alongside exit code/duration; failures
+  toast with a View-log action opening the task session. (planned: T-20)
+- **S-87** — Buttons that spawn (Respawn, Scaffold, task ▶) are single-fire:
+  disabled while their request is pending. (planned: T-20)
+- **S-88** — A help overlay (`?` button / Ctrl+/) lists keyboard shortcuts and
+  the status-dot legend. (planned: T-20)
+- **S-89** — Regions still loading after ~150 ms show geometry-matched skeletons
+  rather than text placeholders; nothing flashes for faster loads.
+  (planned: T-20)
+- **S-90** — The project homepage presents one merged untracked/next-action
+  call-to-action (never duplicated), and the Tasks panel labels its sources
+  ("Guardrails checks" / "npm scripts") with the npm section collapsed by
+  default. (planned: T-20)
+
 ## Non-behavioral requirements (measurable)
 - **S-50** — With the server warm, loading the app to an interactive Overview takes
   < 1 s on the target machine.
