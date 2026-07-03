@@ -81,11 +81,16 @@
     CI chip on Overview *cards* needs a cheap batch signal — lands with T-12's
     task plumbing if at all; homepage CSS still uses literal hexes like the
     rest of the shell — T-13 tokenizes every surface at once.
-- [ ] **T-9 — Ctrl+K palette with action registry** (M)
+- [x] **T-9 — Ctrl+K palette with action registry** (M) — PR #32
   - Covers: S-10
   - Verified by: keyboard-only: Ctrl+K → 3 chars → Enter → terminal opens in the
     matched project. Later stories register actions into the registry.
   - Depends on: T-5
+  - Notes: S-10's spec-preview / switch-theme / new-project actions are OWED by
+    T-12 and T-13 via `contributeActions()` (judge finding, deferred by plan —
+    no dead palette entries before their features exist; T-14 sweep verifies
+    the full S-10 action list). Palette component tests run under jsdom
+    (vitest include now takes .tsx).
 
 ## Milestone 4: attention & durability
 - [ ] **T-10 — Needs-you end-to-end + PWA packaging** (M)
