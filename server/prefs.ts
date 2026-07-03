@@ -39,8 +39,12 @@ export function createPrefsRouter(cfg: Config = CONFIG): Router {
       res.status(400).json({ error: 'prefs must be a JSON object' })
       return
     }
-    await writePrefs(doc as Record<string, unknown>, cfg)
-    res.json({ ok: true })
+    try {
+      await writePrefs(doc as Record<string, unknown>, cfg)
+      res.json({ ok: true })
+    } catch (e) {
+      res.status(500).json({ error: `prefs write failed: ${(e as Error).message}` })
+    }
   })
   return router
 }

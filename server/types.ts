@@ -9,6 +9,22 @@ export type SpawnKind = 'bash' | 'claude' | 'task' | 'scaffold'
 
 export type SessionStatus = 'running' | 'waiting' | 'idle' | 'exited'
 
+/** S-11: one persisted tab — sessions by what they ran and where, projects
+ * by identity. Stored under the `layout` key of GET/PUT /api/prefs. */
+export type TabDescriptor =
+  | { kind: 'session'; spawnKind: SpawnKind; cwd: string }
+  | { kind: 'project'; name: string; root: ProjectRoot; path: string }
+
+/** S-11: the stage arrangement — descriptors, right-pane membership by
+ * index, and the active tab. `projects` snapshots each project's own
+ * sub-arrangement so revisiting a project restores it (S-11 "per project"). */
+export interface StageLayout {
+  tabs: TabDescriptor[]
+  right: number[]
+  active: number | null
+  projects?: Record<string, { tabs: TabDescriptor[]; right: number[] }>
+}
+
 export interface SessionInfo {
   id: string
   kind: SpawnKind

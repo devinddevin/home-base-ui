@@ -1,19 +1,24 @@
 // S-7: a saved layout restores after a server restart with dead sessions as
 // confirm-to-respawn placeholders — nothing auto-runs. S-11: the arrangement
-// (tabs + split) round-trips through the descriptor form.
+// round-trips through descriptors, persists per project, and no stored
+// document may crash the restore path.
 import { describe, expect, it } from 'vitest'
-import type { SessionInfo } from './api.js'
-import { reconcileLayout, type StageLayout } from './layout.js'
+import type { SessionInfo, TabDescriptor } from './api.js'
+import {
+  reconcileLayout, restoreProjectTabs, sanitizeLayout, serializeLayout,
+  type StageLayout,
+} from './layout.js'
 
 const live = (id: string, cwd: string, kind: SessionInfo['kind'] = 'bash'): SessionInfo =>
   ({ id, kind, cwd, status: 'running' })
 
+const sess = (cwd: string, spawnKind: 'bash' | 'claude' = 'bash'): TabDescriptor =>
+  ({ kind: 'session', spawnKind, cwd })
+const proj = (name: string): TabDescriptor =>
+  ({ kind: 'project', name, root: 'projects', path: `/p/${name}` })
+
 const layout: StageLayout = {
-  tabs: [
-    { kind: 'session', spawnKind: 'bash', cwd: '/p/alpha' },
-    { kind: 'project', name: 'alpha', root: 'projects', path: '/p/alpha' },
-    { kind: 'session', spawnKind: 'claude', cwd: '/p/beta' },
-  ],
+  tabs: [sess('/p/alpha'), proj('alpha'), sess('/p/beta', 'claude')],
   right: [2],
   active: 0,
 }
@@ -36,14 +41,7 @@ describe('S-7/S-11: reconcileLayout', () => {
   })
 
   it('S-7: each live session is claimed at most once', () => {
-    const twice: StageLayout = {
-      tabs: [
-        { kind: 'session', spawnKind: 'bash', cwd: '/p/alpha' },
-        { kind: 'session', spawnKind: 'bash', cwd: '/p/alpha' },
-      ],
-      right: [],
-      active: null,
-    }
+    const twice: StageLayout = { tabs: [sess('/p/alpha'), sess('/p/alpha')], right: [], active: null }
     const r = reconcileLayout(twice, [live('s1', '/p/alpha')])
     expect(r.tabs[0]).toEqual({ kind: 'session', id: 's1' })
     expect(r.tabs[1]).toEqual({ kind: 'placeholder', spawnKind: 'bash', cwd: '/p/alpha' })
@@ -59,5 +57,91 @@ describe('S-7/S-11: reconcileLayout', () => {
     const dead: SessionInfo = { ...live('s9', '/p/alpha'), status: 'exited' }
     const r = reconcileLayout(layout, [dead])
     expect(r.tabs[0]).toEqual({ kind: 'placeholder', spawnKind: 'bash', cwd: '/p/alpha' })
+  })
+})
+
+describe('S-11: sanitizeLayout — no stored prefs document may crash restore', () => {
+  it('S-11: a layout missing right/active still restores (judge finding)', () => {
+    expect(sanitizeLayout({ tabs: [] })).toEqual({ tabs: [], right: [], active: null, projects: {} })
+  })
+
+  it('S-11: junk descriptors, duplicate/non-numeric right entries are dropped', () => {
+    const s = sanitizeLayout({
+      tabs: [sess('/p/a'), { kind: 'nope' }, 42, proj('b'), { kind: 'session' }],
+      right: [1, 1, '2', -1, 0],
+      active: 'x',
+      projects: 'garbage',
+    })
+    expect(s?.tabs).toEqual([sess('/p/a'), proj('b')])
+    expect(s?.right).toEqual([1, 0])
+    expect(s?.active).toBeNull()
+    expect(s?.projects).toEqual({})
+  })
+
+  it('S-11: non-objects and missing tabs → null (nothing to restore)', () => {
+    expect(sanitizeLayout(undefined)).toBeNull()
+    expect(sanitizeLayout('x')).toBeNull()
+    expect(sanitizeLayout({ right: [] })).toBeNull()
+  })
+
+  it('S-11: per-project sub-arrangements are sanitized the same way', () => {
+    const s = sanitizeLayout({
+      tabs: [], right: [], active: null,
+      projects: { '/p/a': { tabs: [sess('/p/a'), null], right: ['x', 0] }, '/p/b': 'junk' },
+    })
+    expect(s?.projects).toEqual({ '/p/a': { tabs: [sess('/p/a')], right: [0] } })
+  })
+})
+
+describe('S-11: serializeLayout — descriptors, split, active, per-project snapshots', () => {
+  const entries = [
+    { id: 't1', descriptor: sess('/p/alpha') },
+    { id: 'proj:/p/alpha', descriptor: proj('alpha') },
+    { id: 't2', descriptor: sess('/p/beta', 'claude') },
+    { id: 'gone', descriptor: null }, // unknown session — dropped
+  ]
+
+  it('S-11: serializes open tabs, right membership, and the active index', () => {
+    const l = serializeLayout(entries, ['t2'], 't1')
+    expect(l.tabs).toEqual([sess('/p/alpha'), proj('alpha'), sess('/p/beta', 'claude')])
+    expect(l.right).toEqual([2])
+    expect(l.active).toBe(0)
+  })
+
+  it('S-11: snapshots each project\'s own sub-arrangement ("per project")', () => {
+    const l = serializeLayout(entries, ['t2'], 'gone')
+    expect(l.projects).toEqual({
+      '/p/alpha': { tabs: [sess('/p/alpha'), proj('alpha')], right: [] },
+      '/p/beta': { tabs: [sess('/p/beta', 'claude')], right: [0] },
+    })
+    expect(l.active).toBeNull()
+  })
+})
+
+describe('S-11/S-7: restoreProjectTabs — revisiting a project restores its arrangement', () => {
+  const saved = { tabs: [sess('/p/alpha'), proj('alpha'), sess('/p/alpha', 'claude')], right: [2] }
+
+  it('S-11: opens the saved tabs, claiming live sessions, split membership kept', () => {
+    const r = restoreProjectTabs(saved, [], [live('s1', '/p/alpha')])
+    expect(r.tabs).toEqual([
+      { kind: 'session', id: 's1' },
+      { kind: 'project', name: 'alpha', root: 'projects', path: '/p/alpha' },
+      { kind: 'placeholder', spawnKind: 'claude', cwd: '/p/alpha' }, // S-7: no auto-run
+    ])
+    expect(r.rightFlags).toEqual([false, false, true])
+  })
+
+  it('S-11: descriptors already open are not duplicated', () => {
+    const r = restoreProjectTabs(saved, [proj('alpha'), sess('/p/alpha')], [])
+    expect(r.tabs).toEqual([{ kind: 'placeholder', spawnKind: 'claude', cwd: '/p/alpha' }])
+  })
+
+  it('S-11: sessions already claimed by open tabs are not reclaimed', () => {
+    const r = restoreProjectTabs(saved, [sess('/p/alpha')], [live('s1', '/p/alpha')])
+    // the saved bash tab is already open; s1 belongs to it — nothing else may claim s1
+    expect(r.tabs).toEqual([
+      { kind: 'project', name: 'alpha', root: 'projects', path: '/p/alpha' },
+      { kind: 'placeholder', spawnKind: 'claude', cwd: '/p/alpha' },
+    ])
   })
 })

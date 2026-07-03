@@ -1,17 +1,6 @@
-import type { ProjectRoot, SessionInfo, SpawnKind } from './api.js'
+import type { ProjectRoot, SessionInfo, SpawnKind, StageLayout, TabDescriptor } from './api.js'
 
-/** S-11: the persisted arrangement — tab descriptors (sessions by what they
- * ran and where, projects by identity), which tabs sit in the right pane,
- * and which tab was active. Stored via PUT /api/prefs. */
-export type TabDescriptor =
-  | { kind: 'session'; spawnKind: SpawnKind; cwd: string }
-  | { kind: 'project'; name: string; root: ProjectRoot; path: string }
-
-export interface StageLayout {
-  tabs: TabDescriptor[]
-  right: number[]
-  active: number | null
-}
+export type { StageLayout, TabDescriptor }
 
 /** S-7: what a restored tab becomes — a live session reclaimed by kind+cwd,
  * a project tab, or a confirm-to-respawn placeholder for a dead session.
@@ -27,6 +16,56 @@ export interface RestoredLayout {
   active: number | null
 }
 
+const SPAWN_KINDS = ['bash', 'claude', 'task', 'scaffold']
+const ROOTS = ['home-base', 'projects']
+
+const isDescriptor = (d: unknown): d is TabDescriptor => {
+  if (typeof d !== 'object' || d === null) return false
+  const o = d as Record<string, unknown>
+  if (o.kind === 'session') return SPAWN_KINDS.includes(o.spawnKind as string) && typeof o.cwd === 'string'
+  if (o.kind === 'project') {
+    return typeof o.name === 'string' && typeof o.path === 'string' && ROOTS.includes(o.root as string)
+  }
+  return false
+}
+
+const cleanIndexes = (raw: unknown, max: number): number[] => {
+  const seen = new Set<number>()
+  const out: number[] = []
+  for (const n of Array.isArray(raw) ? raw : []) {
+    if (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < max && !seen.has(n)) {
+      seen.add(n)
+      out.push(n)
+    }
+  }
+  return out
+}
+
+/** S-11: the prefs store accepts any JSON object, so restore must survive
+ * whatever comes back — missing fields, junk descriptors, bad indexes.
+ * Null = no usable layout at all. */
+export function sanitizeLayout(raw: unknown): StageLayout | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const o = raw as Record<string, unknown>
+  if (!Array.isArray(o.tabs)) return null
+  const tabs = o.tabs.filter(isDescriptor)
+  const projects: NonNullable<StageLayout['projects']> = {}
+  if (typeof o.projects === 'object' && o.projects !== null && !Array.isArray(o.projects)) {
+    for (const [path, sub] of Object.entries(o.projects as Record<string, unknown>)) {
+      if (typeof sub !== 'object' || sub === null || !Array.isArray((sub as Record<string, unknown>).tabs)) continue
+      const subTabs = ((sub as Record<string, unknown>).tabs as unknown[]).filter(isDescriptor)
+      projects[path] = { tabs: subTabs, right: cleanIndexes((sub as Record<string, unknown>).right, subTabs.length) }
+    }
+  }
+  return {
+    tabs,
+    right: cleanIndexes(o.right, tabs.length),
+    active: typeof o.active === 'number' && Number.isInteger(o.active)
+      && o.active >= 0 && o.active < tabs.length ? o.active : null,
+    projects,
+  }
+}
+
 export function reconcileLayout(layout: StageLayout, live: SessionInfo[]): RestoredLayout {
   const unclaimed = live.filter(s => s.status !== 'exited')
   const tabs: RestoredTab[] = layout.tabs.map(d => {
@@ -38,8 +77,77 @@ export function reconcileLayout(layout: StageLayout, live: SessionInfo[]): Resto
   })
   return {
     tabs,
-    right: layout.right.filter(i => Number.isInteger(i) && i >= 0 && i < tabs.length),
+    right: cleanIndexes(layout.right, tabs.length),
     active: layout.active !== null && Number.isInteger(layout.active)
       && layout.active >= 0 && layout.active < tabs.length ? layout.active : null,
   }
+}
+
+const projectKey = (d: TabDescriptor) => (d.kind === 'project' ? d.path : d.cwd)
+
+/** S-11: serialize the open arrangement — the global stage, plus a snapshot
+ * of each project's own sub-arrangement ("persists per project"). Entries
+ * with a null descriptor (untranslatable tabs) are dropped. */
+export function serializeLayout(
+  entries: Array<{ id: string; descriptor: TabDescriptor | null }>,
+  rightIds: string[],
+  activeId: string,
+): StageLayout {
+  const tabs: TabDescriptor[] = []
+  const idxOf = new Map<string, number>()
+  for (const e of entries) {
+    if (!e.descriptor) continue
+    idxOf.set(e.id, tabs.length)
+    tabs.push(e.descriptor)
+  }
+  const right = rightIds.map(id => idxOf.get(id)).filter((n): n is number => n !== undefined)
+  const projects: NonNullable<StageLayout['projects']> = {}
+  tabs.forEach((d, i) => {
+    const key = projectKey(d)
+    const sub = (projects[key] ??= { tabs: [], right: [] })
+    if (right.includes(i)) sub.right.push(sub.tabs.length)
+    sub.tabs.push(d)
+  })
+  return { tabs, right, active: idxOf.get(activeId) ?? null, projects }
+}
+
+/** S-11: revisiting a project reopens its saved sub-arrangement. Saved
+ * descriptors already open are skipped (multiset — one open tab covers one
+ * saved instance), live sessions belonging to open tabs are not reclaimed,
+ * and dead sessions come back as placeholders (S-7 — no auto-run). */
+export function restoreProjectTabs(
+  saved: { tabs: TabDescriptor[]; right: number[] },
+  openDescriptors: Array<TabDescriptor | null>,
+  live: SessionInfo[],
+): { tabs: RestoredTab[]; rightFlags: boolean[] } {
+  const openLeft = openDescriptors.filter((d): d is TabDescriptor => d !== null)
+  const claimedByOpen = openLeft.filter(d => d.kind === 'session')
+  const unclaimed = live.filter(s => s.status !== 'exited').filter(s => {
+    const i = claimedByOpen.findIndex(d => d.kind === 'session' && d.spawnKind === s.kind && d.cwd === s.cwd)
+    if (i === -1) return true
+    claimedByOpen.splice(i, 1)
+    return false
+  })
+  const tabs: RestoredTab[] = []
+  const rightFlags: boolean[] = []
+  saved.tabs.forEach((d, i) => {
+    const openIdx = openLeft.findIndex(o => JSON.stringify(o) === JSON.stringify(d))
+    if (openIdx !== -1) {
+      openLeft.splice(openIdx, 1) // already open — one open tab covers one saved instance
+      return
+    }
+    let restored: RestoredTab
+    if (d.kind === 'project') restored = d
+    else {
+      const j = unclaimed.findIndex(s => s.kind === d.spawnKind && s.cwd === d.cwd)
+      if (j === -1) restored = { kind: 'placeholder', spawnKind: d.spawnKind, cwd: d.cwd }
+      else {
+        const [claimed] = unclaimed.splice(j, 1)
+        restored = { kind: 'session', id: claimed!.id }
+      }
+    }
+    tabs.push(restored)
+    rightFlags.push(saved.right.includes(i))
+  })
+  return { tabs, rightFlags }
 }

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, type DragEvent } from 'react'
 import {
   getGhStatus, getPrefs, getProjects, getSessions, putPrefs, spawnSession,
-  type ProjectInfo, type ProjectRoot, type SessionInfo, type SpawnKind,
+  type ProjectInfo, type SessionInfo, type SpawnKind, type StageLayout, type TabDescriptor,
 } from './api.js'
 import { buildActions, contributeActions } from './actions.js'
 import { basename, titleFor } from './format.js'
-import { reconcileLayout, type StageLayout, type TabDescriptor } from './layout.js'
+import { reconcileLayout, restoreProjectTabs, sanitizeLayout, serializeLayout, type RestoredTab } from './layout.js'
 import { browserNotifyDeps, createNotifier } from './notify.js'
 import Overview from './Overview.js'
 import Palette from './Palette.js'
@@ -13,44 +13,52 @@ import { projectTabId } from './ProjectBits.js'
 import ProjectHome from './ProjectHome.js'
 import { createSessionStore } from './sessionStore.js'
 import SessionTree, { StatusDot } from './SessionTree.js'
+import { initialStage, OVERVIEW, stageReducer, type Tab } from './stage.js'
 import TerminalView from './TerminalView.js'
 
-const OVERVIEW = 'overview'
 const PERSIST_DEBOUNCE_MS = 400
-
-type Tab =
-  | { kind: 'session'; id: string; title: string }
-  | { kind: 'project'; id: string; name: string; root: ProjectRoot; path: string; title: string }
-  // S-7: a saved session whose pty died with the server — confirm to respawn
-  | { kind: 'placeholder'; id: string; title: string; spawnKind: SpawnKind; cwd: string }
+const PERSIST_MAX_WAIT_MS = 1500
 
 const sessionTab = (s: SessionInfo): Tab =>
   ({ kind: 'session', id: s.id, title: titleFor(s.kind, s.cwd) })
-const projectTab = (p: { name: string; root: ProjectRoot; path: string }): Tab =>
+const projectTab = (p: { name: string; root: ProjectInfo['root']; path: string }): Tab =>
   ({ kind: 'project', id: projectTabId(p.path), name: p.name, root: p.root, path: p.path, title: `${p.name} ⌂` })
 
 export default function App() {
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
   const [ghUp, setGhUp] = useState(true) // optimistic until /api/gh answers
   const [error, setError] = useState<string | null>(null)
-  const [tabs, setTabs] = useState<Tab[]>([])
-  // S-11: the stage is one or two panes; rightIds lists the tabs living in
-  // the right pane. Each pane shows its own active tab.
-  const [rightIds, setRightIds] = useState<string[]>([])
-  const [activeLeft, setActiveLeft] = useState<string>(OVERVIEW)
-  const [activeRight, setActiveRight] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<string>(OVERVIEW) // focus, for strip styling
+  const [stage, dispatch] = useReducer(stageReducer, initialStage)
+  const stageRef = useRef(stage)
+  stageRef.current = stage
   const [dropHint, setDropHint] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const prefsDoc = useRef<Record<string, unknown>>({})
   const restored = useRef(false) // gate persistence until the boot restore ran
   const placeholderSeq = useRef(0)
+  // S-11 "per project": the latest per-project sub-arrangements, from the
+  // boot prefs and refreshed by our own serializations.
+  const savedProjects = useRef<NonNullable<StageLayout['projects']>>({})
   // last-known kind/cwd per session id — an open tab must keep serializing
   // even after its session vanishes (server restart), or the persist effect
   // would clobber the saved layout the moment the SSE stream reconnects empty
   const sessionMeta = useRef(new Map<string, { kind: SpawnKind; cwd: string }>())
   const rememberSessions = (list: SessionInfo[]) => {
     for (const s of list) sessionMeta.current.set(s.id, { kind: s.kind, cwd: s.cwd })
+  }
+  const descriptorOf = (t: Tab): TabDescriptor | null => {
+    if (t.kind === 'project') return { kind: 'project', name: t.name, root: t.root, path: t.path }
+    if (t.kind === 'placeholder') return { kind: 'session', spawnKind: t.spawnKind, cwd: t.cwd }
+    const meta = sessionMeta.current.get(t.id)
+    return meta ? { kind: 'session', spawnKind: meta.kind, cwd: meta.cwd } : null
+  }
+  const toTab = (rt: RestoredTab, byId: Map<string, SessionInfo>): Tab => {
+    if (rt.kind === 'project') return projectTab(rt)
+    if (rt.kind === 'session') {
+      const s = byId.get(rt.id)
+      return s ? sessionTab(s) : { kind: 'session', id: rt.id, title: rt.id }
+    }
+    const id = `ph:${placeholderSeq.current++}`
+    return { kind: 'placeholder', id, title: `${rt.spawnKind} · ${basename(rt.cwd)}`, spawnKind: rt.spawnKind, cwd: rt.cwd }
   }
 
   // S-10: Ctrl+K anywhere — capture phase so a focused terminal can't eat it
@@ -94,7 +102,6 @@ export default function App() {
       getPrefs().catch(() => ({} as Record<string, unknown>)),
       getSessions().catch(() => [] as SessionInfo[]),
     ]).then(([prefs, list]) => {
-      prefsDoc.current = prefs
       rememberSessions(list)
       const live = list.filter(s => s.status !== 'exited')
       const byId = new Map(live.map(s => [s.id, s]))
@@ -102,89 +109,82 @@ export default function App() {
       let right: string[] = []
       let active: string | null = null
 
-      const layout = prefs.layout as StageLayout | undefined
-      if (layout && Array.isArray(layout.tabs)) {
+      const layout = sanitizeLayout(prefs.layout)
+      if (layout) {
+        savedProjects.current = layout.projects ?? {}
         const r = reconcileLayout(layout, list)
-        nextTabs = r.tabs.map(rt => {
-          if (rt.kind === 'project') return projectTab(rt)
-          if (rt.kind === 'session') return sessionTab(byId.get(rt.id)!)
-          const id = `ph:${placeholderSeq.current++}`
-          return { kind: 'placeholder', id, title: `${rt.spawnKind} · ${basename(rt.cwd)}`, spawnKind: rt.spawnKind, cwd: rt.cwd }
-        })
+        nextTabs = r.tabs.map(rt => toTab(rt, byId))
         right = r.right.map(i => nextTabs[i]!.id)
         active = r.active !== null ? nextTabs[r.active]!.id : null
       }
       const known = new Set(nextTabs.map(t => t.id))
       nextTabs = [...nextTabs, ...live.filter(s => !known.has(s.id)).map(sessionTab)]
 
-      setTabs(nextTabs)
-      setRightIds(right)
-      if (right.length > 0) setActiveRight(right[right.length - 1]!)
-      if (active !== null) {
-        setActiveTab(active)
-        if (right.includes(active)) setActiveRight(active)
-        else setActiveLeft(active)
-      }
+      dispatch({ type: 'restore', tabs: nextTabs, rightIds: right, active })
       restored.current = true
     })
   }, [])
 
   // S-11: persist the arrangement (debounced) so the next visit restores it.
+  // Merge over a FRESH prefs read — a stale snapshot would clobber keys other
+  // writers (future stories, other windows) put there; if the read fails,
+  // skip this persist rather than erase anything. A max-wait keeps rapid-fire
+  // changes (closing tabs one by one, SSE churn) from starving the debounce —
+  // each change cancels the pending timer, so without it the last persisted
+  // state can be arbitrarily stale.
+  const firstPendingPersist = useRef<number | null>(null)
   useEffect(() => {
     if (!restored.current) return
-    const t = setTimeout(() => {
-      const descriptors: TabDescriptor[] = []
-      const idxOf = new Map<string, number>()
-      for (const tab of tabs) {
-        let d: TabDescriptor | null = null
-        if (tab.kind === 'project') d = { kind: 'project', name: tab.name, root: tab.root, path: tab.path }
-        else if (tab.kind === 'placeholder') d = { kind: 'session', spawnKind: tab.spawnKind, cwd: tab.cwd }
-        else {
-          // last-known meta, not the live list — an open tab persists even
-          // if its session just died with the server
-          const meta = sessionMeta.current.get(tab.id)
-          if (meta) d = { kind: 'session', spawnKind: meta.kind, cwd: meta.cwd }
-        }
-        if (d) {
-          idxOf.set(tab.id, descriptors.length)
-          descriptors.push(d)
-        }
-      }
-      const layout: StageLayout = {
-        tabs: descriptors,
-        right: rightIds.map(id => idxOf.get(id)).filter((n): n is number => n !== undefined),
-        active: idxOf.get(activeTab) ?? null,
-      }
-      const doc = { ...prefsDoc.current, layout }
-      prefsDoc.current = doc
-      putPrefs(doc).catch(() => { /* persistence is best-effort */ })
-    }, PERSIST_DEBOUNCE_MS)
+    firstPendingPersist.current ??= Date.now()
+    const overdue = Date.now() - firstPendingPersist.current > PERSIST_MAX_WAIT_MS
+    const t = setTimeout(async () => {
+      firstPendingPersist.current = null
+      const layout = serializeLayout(
+        stage.tabs.map(tab => ({ id: tab.id, descriptor: descriptorOf(tab) })),
+        stage.rightIds,
+        stage.activeTab,
+      )
+      // merge, don't replace: a project whose tabs were closed keeps its last
+      // arrangement — that's what "restores on next visit" (S-11) means
+      layout.projects = { ...savedProjects.current, ...layout.projects }
+      savedProjects.current = layout.projects
+      const fresh = await getPrefs().catch(() => null)
+      if (fresh === null) return
+      await putPrefs({ ...fresh, layout }).catch(() => { /* best-effort */ })
+    }, overdue ? 0 : PERSIST_DEBOUNCE_MS)
     return () => clearTimeout(t)
-  }, [tabs, rightIds, activeTab, sessions])
+  }, [stage, sessions]) // sessions: meta for session-tab descriptors
 
-  const focusTab = (id: string) => {
-    setActiveTab(id)
-    if (rightIds.includes(id)) setActiveRight(id)
-    else setActiveLeft(id)
-  }
+  const focusTab = (id: string) => dispatch({ type: 'focus', id })
   const openSession = (id: string) => {
     const s = sessions.find(x => x.id === id)
-    setTabs(t => t.some(x => x.id === id)
-      ? t
-      : [...t, s ? sessionTab(s) : { kind: 'session', id, title: id }])
-    focusTab(id)
+    dispatch({ type: 'open', tab: s ? sessionTab(s) : { kind: 'session', id, title: id } })
   }
   // S-4: clicking a project opens its homepage as a tab.
+  // S-11: revisiting it also reopens the project's saved sub-arrangement.
   const openProject = (p: ProjectInfo) => {
-    setTabs(t => t.some(x => x.id === projectTabId(p.path)) ? t : [...t, projectTab(p)])
-    focusTab(projectTabId(p.path))
+    dispatch({ type: 'open', tab: projectTab(p) })
+    const saved = savedProjects.current[p.path]
+    if (!saved) return
+    const openDescriptors = [
+      ...stage.tabs.map(descriptorOf),
+      { kind: 'project', name: p.name, root: p.root, path: p.path } as TabDescriptor,
+    ]
+    const r = restoreProjectTabs(saved, openDescriptors, sessions)
+    if (r.tabs.length === 0) return
+    const byId = new Map(sessions.map(s => [s.id, s]))
+    const tabs = r.tabs.map(rt => toTab(rt, byId))
+    dispatch({
+      type: 'openMany',
+      tabs,
+      rightIds: tabs.filter((_, i) => r.rightFlags[i]).map(t => t.id),
+    })
   }
   const spawn = async (kind: SpawnKind, cwd?: string) => {
     try {
       const s = await spawnSession(kind, cwd)
       rememberSessions([s])
-      setTabs(t => [...t, sessionTab(s)])
-      focusTab(s.id)
+      dispatch({ type: 'open', tab: sessionTab(s) })
     } catch (e) {
       setError(String(e))
     }
@@ -194,51 +194,26 @@ export default function App() {
     try {
       const s = await spawnSession(tab.spawnKind, tab.cwd)
       rememberSessions([s])
-      setTabs(t => t.map(x => (x.id === tab.id ? sessionTab(s) : x)))
-      setRightIds(r => r.map(id => (id === tab.id ? s.id : id)))
-      if (activeRight === tab.id) setActiveRight(s.id)
-      if (activeLeft === tab.id) setActiveLeft(s.id)
-      setActiveTab(a => (a === tab.id ? s.id : a))
+      dispatch({ type: 'replace', oldId: tab.id, tab: sessionTab(s) })
     } catch (e) {
       setError(String(e))
     }
   }
-  const closeTab = (id: string) => {
-    setTabs(t => t.filter(x => x.id !== id))
-    setRightIds(r => {
-      const rest = r.filter(x => x !== id)
-      if (activeRight === id) setActiveRight(rest.length ? rest[rest.length - 1]! : null)
-      return rest
-    })
-    if (activeLeft === id) setActiveLeft(OVERVIEW)
-    setActiveTab(a => (a === id ? OVERVIEW : a))
-  }
-
-  // S-11: split — move a tab into (or out of) the right pane.
-  const splitRight = (id: string) => {
-    if (id === OVERVIEW) return
-    setRightIds(r => (r.includes(id) ? r : [...r, id]))
-    setActiveRight(id)
-    if (activeLeft === id) setActiveLeft(OVERVIEW)
-    setActiveTab(id)
-  }
-  const unsplit = (id: string) => {
-    setRightIds(r => {
-      const rest = r.filter(x => x !== id)
-      if (activeRight === id) setActiveRight(rest.length ? rest[rest.length - 1]! : null)
-      return rest
-    })
-    setActiveLeft(id)
-    setActiveTab(id)
-  }
+  const closeTab = (id: string) => dispatch({ type: 'close', id })
+  const splitRight = (id: string) => dispatch({ type: 'splitRight', id })
+  const unsplit = (id: string) => dispatch({ type: 'unsplit', id })
 
   // S-10/S-11: split actions live in the palette via the action registry.
+  // Registered once; the target resolves through stageRef at BUILD and RUN
+  // time — an effect-captured activeTab can be a paint behind the keyboard
+  // (Ctrl+K straight after a focus change would split the previous tab).
   useEffect(() => contributeActions(() => {
-    if (activeTab === OVERVIEW) return []
-    return rightIds.includes(activeTab)
-      ? [{ id: 'split:left', title: 'Unsplit — move tab left', run: () => unsplit(activeTab) }]
-      : [{ id: 'split:right', title: 'Split — move tab right', run: () => splitRight(activeTab) }]
-  }), [activeTab, rightIds, activeLeft, activeRight]) // handlers close over current state
+    const st = stageRef.current
+    if (st.activeTab === OVERVIEW) return []
+    return st.rightIds.includes(st.activeTab)
+      ? [{ id: 'split:left', title: 'Unsplit — move tab left', run: () => unsplit(stageRef.current.activeTab) }]
+      : [{ id: 'split:right', title: 'Split — move tab right', run: () => splitRight(stageRef.current.activeTab) }]
+  }), [])
 
   // S-11: dragging a tab to the right stage edge splits.
   const onStageDragOver = (e: DragEvent) => {
@@ -257,8 +232,8 @@ export default function App() {
   const statusOf = (id: string) => sessions.find(s => s.id === id)?.status
   const waiting = sessions.filter(s => s.status === 'waiting').length
   const live = sessions.filter(s => s.status !== 'exited').length
-  const leftTabs = tabs.filter(t => !rightIds.includes(t.id))
-  const rightTabs = tabs.filter(t => rightIds.includes(t.id))
+  const leftTabs = stage.tabs.filter(t => !stage.rightIds.includes(t.id))
+  const rightTabs = stage.tabs.filter(t => stage.rightIds.includes(t.id))
 
   const paneView = (t: Tab, shownId: string | null) => {
     if (t.kind === 'session') return <TerminalView key={t.id} sessionId={t.id} active={t.id === shownId} />
@@ -289,7 +264,7 @@ export default function App() {
       </div>
       <div className="shell">
         <div className="act">
-          <button className={activeTab === OVERVIEW ? 'on' : ''} title="Overview" onClick={() => focusTab(OVERVIEW)}>⌂</button>
+          <button className={stage.activeTab === OVERVIEW ? 'on' : ''} title="Overview" onClick={() => focusTab(OVERVIEW)}>⌂</button>
           <button title="New terminal (~)" onClick={() => spawn('bash')}>🖥</button>
           <button className="spacer" title="Help — not built yet" disabled>?</button>
         </div>
@@ -298,7 +273,7 @@ export default function App() {
           sessions={sessions}
           projects={projects}
           error={error}
-          activeTab={activeTab}
+          activeTab={stage.activeTab}
           onOpenSession={openSession}
           onOpenProject={openProject}
           onSpawn={spawn}
@@ -306,13 +281,13 @@ export default function App() {
 
         <main className="stage">
           <div className="tabs">
-            <button className={`tab${activeTab === OVERVIEW ? ' on' : ''}`} onClick={() => focusTab(OVERVIEW)}>
+            <button className={`tab${stage.activeTab === OVERVIEW ? ' on' : ''}`} onClick={() => focusTab(OVERVIEW)}>
               ⌂ Overview
             </button>
-            {tabs.map(t => {
+            {stage.tabs.map(t => {
               const st = t.kind === 'session' ? statusOf(t.id) : undefined
               return (
-                <button key={t.id} className={`tab${t.id === activeTab ? ' on' : ''}`}
+                <button key={t.id} className={`tab${t.id === stage.activeTab ? ' on' : ''}`}
                   data-tab-id={t.id} data-session-id={t.kind === 'session' ? t.id : undefined}
                   draggable onDragStart={e => e.dataTransfer.setData('text/tab-id', t.id)}
                   onClick={() => focusTab(t.id)}>
@@ -328,7 +303,7 @@ export default function App() {
           <div className="stage-body" onDragOver={onStageDragOver}
             onDragLeave={() => setDropHint(false)} onDrop={onStageDrop}>
             <div className="pane">
-              {activeLeft === OVERVIEW && (
+              {stage.activeLeft === OVERVIEW && (
                 <Overview
                   projects={projects}
                   sessions={sessions}
@@ -339,11 +314,11 @@ export default function App() {
                   onOpenProject={openProject}
                 />
               )}
-              {leftTabs.map(t => paneView(t, activeLeft))}
+              {leftTabs.map(t => paneView(t, stage.activeLeft))}
             </div>
             {rightTabs.length > 0 && (
               <div className="pane">
-                {rightTabs.map(t => paneView(t, activeRight))}
+                {rightTabs.map(t => paneView(t, stage.activeRight))}
               </div>
             )}
             {dropHint && <div className="drop-edge" />}
