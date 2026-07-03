@@ -231,7 +231,7 @@
     the menu covers exited sessions too (Kill drops, Restart revives);
     Restart reuses the OSC-7-tracked cwd ("tracked cwd" is the live one);
     coalescing dismisses earlier per-session notifications.
-- [ ] **T-19 — Terminal depth** (L)
+- [x] **T-19 — Terminal depth** (L)
   - Covers: S-77, S-78, S-79, S-80, S-81, S-82
   - Verified by: e2e/t19-verify.mjs (search: seed scrollback, count matches,
     navigate, Escape refocus; clipboard copy+paste; jump pill appears and
