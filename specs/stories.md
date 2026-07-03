@@ -93,11 +93,18 @@
     (vitest include now takes .tsx).
 
 ## Milestone 4: attention & durability
-- [ ] **T-10 — Needs-you end-to-end + PWA packaging** (M)
+- [x] **T-10 — Needs-you end-to-end + PWA packaging** (M) — PR #33
   - Covers: S-8, S-17, S-23
   - Verified by: installed PWA badges + notifies ≤5 s after a hook curl; denied
     permission still lights the strip/tree/title with no re-prompt loop.
   - Depends on: T-4, T-7
+  - Notes: notifier is injected-deps (NotifyDeps), unit-tested incl. the two
+    judge races (edges during a pending permission ask; stale notification
+    after a long-open prompt). Reload re-notifies still-waiting sessions —
+    deliberate, documented in notify.ts. No service worker: modern Chrome
+    installs from manifest alone; add one only if offline support is ever
+    asked for. Manifest/index.html restate two theme hexes (JSON can't read
+    CSS vars) — T-13 owns keeping them in sync.
 - [ ] **T-11 — Splits, prefs store, layout persistence, confirm-respawn** (L)
   - Covers: S-7, S-11, S-52
   - Verified by: arrange split → restart server → placeholders, zero auto-runs,
