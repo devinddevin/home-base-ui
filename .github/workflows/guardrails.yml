@@ -25,7 +25,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Setup Python (if Python project)
         if: ${{ hashFiles('pyproject.toml', 'requirements.txt') != '' }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install deps (node)
